@@ -15,3 +15,11 @@ rm -f \
 	"${TARGET_DIR}/usr/bin/ssh-copy-id" \
 	"${TARGET_DIR}/usr/bin/ssh-keyscan" \
 	"${TARGET_DIR}/etc/ssh/moduli"
+
+# The kexec reboot needs kexec, dtc, fdtget, fdtput and dumpimage. The rest
+# of kexec-tools and the dtc programs has no caller.
+rm -f \
+	"${TARGET_DIR}/usr/sbin/vmcore-dmesg" \
+	"${TARGET_DIR}/usr/bin/convert-dtsv0" \
+	"${TARGET_DIR}/usr/bin/fdtdump" \
+	"${TARGET_DIR}/usr/bin/fdtoverlay"
