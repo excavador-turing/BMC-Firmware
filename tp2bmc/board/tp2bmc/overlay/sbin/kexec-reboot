@@ -1,0 +1,392 @@
+#!/bin/sh
+#
+# kexec-reboot: reboot the BMC by kexec, so the nodes keep their power.
+#
+# LICENSE: GPL v2. The device tree work below (everything named kx_*) is
+# Joerg Jungermann's (@j0ju), from his kexec reboot for the Turing Pi 2 BMC on
+# Alpine, /etc/conf.d/kexec-load in j0ju/sbc-fw-alchemy; see
+# docs/TuringPi2-Alpine/BMC-KExec.md there. (C) 2026 Joerg Jungermann.
+# What is ours is the sysvinit wiring and the checks that decide whether a
+# reboot may skip U-Boot at all.
+#
+# Why. A reboot resets the T113. On a v2.4 board the node power rails are
+# driven straight from its PIO (PD4-PD7), so the reset switches every node off.
+# kexec starts the next kernel without the reset; a device tree with
+# "regulator-boot-on" on every node rail that is on makes that kernel take the
+# rails over instead of switching them off. On v2.5 the rails go through the
+# gpio-latch and survive a reset anyway; there the kexec must only be harmless.
+#
+# How. Two entries in /etc/inittab, runlevel 6 only (post_build.sh adds them):
+#
+#   kxl:6:wait:/sbin/kexec-reboot load   after rcK, filesystems still mounted
+#   kxe:6:wait:/sbin/kexec-reboot exec   after umount -a -r, before reboot
+#
+# `load` builds kernel and device tree in /run/kexec-load and loads them with
+# kexec -l; `exec` starts them with kexec -e. Runlevel 0 (poweroff, halt) has
+# neither. Every failure, of either step, only logs: the reboot then goes on as
+# the normal reset through boot ROM, SPL and U-Boot.
+#
+# The next boot must go through U-Boot, so there is no kexec, when
+#   - /run/nokexec exists (touch /run/nokexec; reboot -- a real reset by hand)
+#   - nextboot is armed in the U-Boot environment, or cannot be read: a staged
+#     firmware update boots rootfs_new with bootmode=postupdate, and only U-Boot
+#     does that
+#   - this boot is not a normal boot (bootmode on the command line is not
+#     normalboot: safemode, postupdate), so the command line would carry it on
+#   - the root is a UBI volume other than "rootfs", which U-Boot boots first
+#   - U-Boot did not say which FIT configuration it booted (/chosen/
+#     u-boot,bootconf): the FIT's default is v2.4, wrong for a v2.5 board
+#
+# By hand:
+#   kexec-reboot prepare [DIR]   build kernel and device tree only, no load
+#   kexec-reboot check           say whether a reboot now would kexec
+#
+# A kexec boot has /chosen/bmc-kexec (the time of the load, seconds since the
+# epoch) in its device tree: /proc/device-tree/chosen/bmc-kexec.
+
+# Every path can be overridden, for tests/kexec-reboot.sh and for a dry run.
+: "${BMC_KEXEC_FDT:=/sys/firmware/fdt}"
+: "${BMC_KEXEC_REGULATORS:=/sys/class/regulator}"
+: "${BMC_KEXEC_DIR:=/run/kexec-load}"
+: "${BMC_KEXEC_NOKEXEC:=/run/nokexec}"
+: "${BMC_KEXEC_CMDLINE:=/proc/cmdline}"
+: "${BMC_KEXEC_LOADED:=/sys/kernel/kexec_loaded}"
+: "${FW_PRINTENV_BIN:=fw_printenv}"
+: "${KEXEC_BIN:=kexec}"
+# The FIT of the running rootfs. /mnt/rom is the EROFS root under the overlay
+# (preinit's pivot), so a file of the same name in the overlay cannot shadow it.
+if [ -z "${BMC_KEXEC_ITB:-}" ]; then
+	BMC_KEXEC_ITB=/boot/turing-pi2.itb
+	[ ! -r /mnt/rom/boot/turing-pi2.itb ] || BMC_KEXEC_ITB=/mnt/rom/boot/turing-pi2.itb
+fi
+# What U-Boot adds to the DT when it boots ("NODE PROP", "NODE *" for all of a
+# node), copied from the running DT. /chosen/bootargs comes from kexec
+# --command-line, memreserve see kx_copy_memreserve.
+: "${BMC_KEXEC_FIXUPS=/ serial-number
+/chosen u-boot,bootconf
+/chosen u-boot,version
+/memory *
+/psci *
+/cpus/cpu@0 enable-method
+/cpus/cpu@1 enable-method
+/soc/ethernet@4500000 local-mac-address
+/soc/i2c@2502800/eeprom@50 read-only
+/soc/spi@4025000/flash@0/partitions/partition@0 read-only}"
+
+log() { echo "kexec-reboot: $*"; }
+
+kx_die()  { echo "kexec-reboot: E: $*" >&2; exit 1; }
+kx_info() { echo "kexec-reboot: $*"; }
+
+kx_need() {
+	for c in "$@"; do
+		command -v "$c" > /dev/null || kx_die "$c missing"
+	done
+}
+
+#
+# why_not
+#
+# Prints why the next boot must go through U-Boot, and returns 0 if there is a
+# reason; returns 1 (nothing printed) if a kexec is fine. Read-only.
+#
+why_not() {
+	if [ -e "$BMC_KEXEC_NOKEXEC" ]; then
+		echo "$BMC_KEXEC_NOKEXEC exists"
+		return 0
+	fi
+
+	cmdline=$(cat "$BMC_KEXEC_CMDLINE" 2> /dev/null) || {
+		echo "cannot read $BMC_KEXEC_CMDLINE"
+		return 0
+	}
+	case " $cmdline " in
+	*" normalboot "*) ;;
+	*)
+		echo "not a normal boot (no normalboot on the command line), U-Boot picks the next one"
+		return 0
+		;;
+	esac
+	for w in $cmdline; do
+		case "$w" in
+		ubi.block=*)
+			vol=${w#ubi.block=}
+			vol=${vol#*,}
+			if [ "$vol" != rootfs ]; then
+				echo "running from UBI volume '$vol', U-Boot boots 'rootfs' first"
+				return 0
+			fi
+			;;
+		esac
+	done
+
+	# fw_printenv -n exits non-zero both for a variable that is not set and
+	# for an environment it cannot read; only the first says "not defined".
+	out=$("$FW_PRINTENV_BIN" -n nextboot 2>&1) && rc=0 || rc=$?
+	if [ "$rc" -eq 0 ]; then
+		if [ -n "$out" ]; then
+			echo "nextboot is armed (a staged firmware update), U-Boot must boot it"
+			return 0
+		fi
+	else
+		case "$out" in
+		*"not defined"*) ;;
+		*)
+			echo "cannot read nextboot from the U-Boot environment: $out"
+			return 0
+			;;
+		esac
+	fi
+
+	return 1
+}
+
+kx_fit_conf() {
+	c="$(fdtget -t s "$BMC_KEXEC_FDT" /chosen u-boot,bootconf 2> /dev/null)" ||
+		kx_die "U-Boot did not record its FIT configuration (/chosen/u-boot,bootconf)"
+	# eg. "config-v2.5.1#locked": the base configuration; the locked overlay's
+	# read-only properties come over as fixups
+	echo "${c%%#*}"
+}
+
+# kx_fit_extract KIND OUT: write the image KIND (kernel, fdt) of that FIT
+# configuration to OUT
+kx_fit_extract() {
+	kind="$1" out="$2" itb="$BMC_KEXEC_ITB"
+	[ -r "$itb" ] || kx_die "cannot read $itb"
+	conf="$(kx_fit_conf)" || exit 1
+	name="$(fdtget "$itb" "/configurations/$conf" "$kind")" || kx_die "no $kind in FIT config '$conf'"
+	name="${name%% *}"
+	i=0
+	for img in $(fdtget -l "$itb" /images); do
+		if [ "$img" = "$name" ]; then
+			dumpimage -T flat_dt -p $i -o "$out" "$itb" > /dev/null || kx_die "dumpimage failed"
+			[ -s "$out" ] || kx_die "dumpimage wrote nothing for $kind '$name'"
+			kx_info "$kind: $name (FIT config $conf)"
+			return 0
+		fi
+		i=$((i + 1))
+	done
+	kx_die "$kind image '$name' not found in $itb"
+}
+
+# kx_copy_prop OUT NODE PROP: copy a property of the running DT, as bytes;
+# absent there (eg. read-only without #locked): nothing to do
+kx_copy_prop() {
+	fdtget "$BMC_KEXEC_FDT" "$2" "$3" > /dev/null 2>&1 || return 0
+	v="$(fdtget -t bx "$BMC_KEXEC_FDT" "$2" "$3")" || kx_die "fdtget $2 $3 failed"
+	fdtput -c -p "$1" "$2" 2> /dev/null || :
+	# no value: a boolean property
+	# shellcheck disable=SC2086
+	if [ -n "$v" ]; then fdtput -t bx "$1" "$2" "$3" $v; else fdtput "$1" "$2" "$3"; fi ||
+		kx_die "fdtput $2 $3 failed"
+}
+
+# kx_cells HEX N: a value as N (1 or 2) cells for fdtput -t x
+kx_cells() {
+	if [ "$2" = 2 ]; then printf '%x %x' $((0x$1 >> 32)) $((0x$1 & 0xffffffff)); else echo "$1"; fi
+}
+
+# the /memreserve/ entries of the running DT (PSCI code) as reserved-memory
+# nodes, fdtput cannot write memreserve; Linux reserves both the same way.
+# After a kexec of ours the running DT has them as such nodes already
+# (/reserved-memory/memreserve@ADDR, one address and size cell each).
+kx_copy_memreserve() {
+	out="$1"
+	rsv="$(dtc -q -I dtb -O dts "$BMC_KEXEC_FDT" |
+		sed -n 's|^/memreserve/[[:space:]]*\(0x[0-9a-fA-F]*\)[[:space:]]*\(0x[0-9a-fA-F]*\);.*|\1 \2|p')" ||
+		kx_die "dtc failed on $BMC_KEXEC_FDT"
+	for n in $(fdtget -l "$BMC_KEXEC_FDT" /reserved-memory 2> /dev/null); do
+		case "$n" in memreserve@*) ;; *) continue ;; esac
+		# shellcheck disable=SC2046
+		set -- $(fdtget -t x "$BMC_KEXEC_FDT" "/reserved-memory/$n" reg) || kx_die "fdtget $n reg failed"
+		[ $# = 2 ] || kx_die "/reserved-memory/$n: reg with $# cells, expected 2"
+		rsv="$rsv
+0x$1 0x$2"
+	done
+	ac="$(fdtget -t u "$out" / '#address-cells' 2> /dev/null || echo 1)"
+	sc="$(fdtget -t u "$out" / '#size-cells' 2> /dev/null || echo 1)"
+	printf '%s\n' "$rsv" | while read -r a sz; do
+		[ -n "$a" ] || continue
+		a="$(printf '%x' "$a")" sz="$(printf '%x' "$sz")"
+		[ "$ac" = 2 ] || [ $((0x$a >> 32)) = 0 ] || kx_die "memreserve $a does not fit #address-cells $ac"
+		if ! fdtget -l "$out" /reserved-memory > /dev/null 2>&1; then
+			fdtput -c "$out" /reserved-memory &&
+				fdtput -t u "$out" /reserved-memory '#address-cells' "$ac" &&
+				fdtput -t u "$out" /reserved-memory '#size-cells' "$sc" &&
+				fdtput "$out" /reserved-memory ranges || kx_die "fdtput /reserved-memory failed"
+		fi
+		n="/reserved-memory/memreserve@$a"
+		fdtput -c "$out" "$n" || kx_die "fdtput -c $n failed"
+		# shellcheck disable=SC2046
+		fdtput -t x "$out" "$n" reg $(kx_cells "$a" "$ac") $(kx_cells "$sz" "$sc") || kx_die "fdtput $n reg failed"
+		kx_info "memreserve: $n ($sz bytes)"
+	done
+}
+
+# kx_hex FILE: its bytes as one hex string (a DT property)
+kx_hex() {
+	od -A n -t x1 "$1" | tr -d ' \n'
+}
+
+# regulators (sysfs dirs) to keep: every enabled rail feeding a nodeN-power
+# consumer, then the enabled supplies of what is already kept
+kx_keep_list() {
+	r="$BMC_KEXEC_REGULATORS"
+	keep=
+	for d in "$r"/regulator.*; do
+		[ "$(cat "$d/state" 2> /dev/null)" = enabled ] || continue
+		for l in "$d"/node[1-4]-power-vout; do
+			[ -e "$l" ] || [ -L "$l" ] || continue
+			keep="$keep ${d##*/}"
+			break
+		done
+	done
+	# follow the supply chain: a supply has a link "<consumer rdev>-SUPPLY",
+	# or the consumer's DT node a "*-supply" phandle that is the supply's
+	# (after a kexec boot the links of rails that were on are missing)
+	todo="$keep"
+	while [ -n "$todo" ]; do
+		next=
+		for k in $todo; do
+			sup=
+			for f in "$r/$k"/of_node/*-supply; do
+				[ -f "$f" ] && sup="$sup $(kx_hex "$f")"
+			done
+			for d in "$r"/regulator.*; do
+				if [ ! -L "$d/$k-SUPPLY" ]; then
+					[ -n "$sup" ] && [ -f "$d/of_node/phandle" ] || continue
+					case " $sup " in *" $(kx_hex "$d/of_node/phandle") "*) ;; *) continue ;; esac
+				fi
+				case " $keep " in *" ${d##*/} "*) continue ;; esac
+				[ "$(cat "$d/state" 2> /dev/null)" = enabled ] || continue
+				keep="$keep ${d##*/}"
+				next="$next ${d##*/}"
+			done
+		done
+		todo="$next"
+	done
+	# shellcheck disable=SC2086
+	echo $keep
+}
+
+# device tree of the FIT configuration booted next, the U-Boot fixups of the
+# running DT added, regulator-boot-on on the node rails that are on
+kx_make_dtb() {
+	out="$1"
+	[ -r "$BMC_KEXEC_FDT" ] || kx_die "cannot read $BMC_KEXEC_FDT"
+	kx_fit_extract fdt "$out" || exit 1
+	printf '%s\n' "$BMC_KEXEC_FIXUPS" | while read -r node prop; do
+		[ -n "$node" ] || continue
+		if [ "$prop" = "*" ]; then
+			for p in $(fdtget -p "$BMC_KEXEC_FDT" "$node" 2> /dev/null); do
+				kx_copy_prop "$out" "$node" "$p"
+			done
+		else
+			kx_copy_prop "$out" "$node" "$prop"
+		fi
+	done || exit 1
+	kx_copy_memreserve "$out" || exit 1
+	# marker, so the next system can tell it was started by a kexec of ours
+	fdtput -t s "$out" /chosen bmc-kexec "$(date -u +%s)" || kx_die "fdtput failed on $out"
+	added=
+	for k in $(kx_keep_list); do
+		p="$(readlink "$BMC_KEXEC_REGULATORS/$k/of_node")" || kx_die "$k has no of_node"
+		p="/${p#*/devicetree/base/}"
+		# no value: a boolean property, the kernel warns about one with a value
+		fdtput "$out" "$p" regulator-boot-on || kx_die "fdtput $p failed"
+		kx_info "keep on: $p ($(cat "$BMC_KEXEC_REGULATORS/$k/name" 2> /dev/null))"
+		added=1
+	done
+	[ -n "$added" ] || kx_info "no node power rail is on, nothing to keep"
+}
+
+#
+# prepare DIR
+#
+# Writes DIR/zImage and DIR/dtb. In a subshell, so kx_die ends only that.
+#
+prepare() {
+	(
+		kx_need fdtget fdtput dtc dumpimage
+		rm -rf "$1" && mkdir -p "$1" || kx_die "cannot create $1"
+		kx_fit_extract kernel "$1/zImage" || exit 1
+		kx_make_dtb "$1/dtb" || exit 1
+	)
+}
+
+#
+# load
+#
+# Runlevel 6, after rcK. Never fails: a refusal or an error leaves nothing
+# loaded, and `exec` then has nothing to start.
+#
+load() {
+	if [ -n "${RUNLEVEL:-}" ] && [ "$RUNLEVEL" != 6 ]; then
+		log "runlevel $RUNLEVEL is not a reboot, no kexec"
+		return 0
+	fi
+	if reason=$(why_not); then
+		log "no kexec, normal reboot: $reason"
+		return 0
+	fi
+	if ! command -v "$KEXEC_BIN" > /dev/null; then
+		log "no kexec, normal reboot: $KEXEC_BIN missing"
+		return 0
+	fi
+	log "loading the next kernel"
+	if ! prepare "$BMC_KEXEC_DIR"; then
+		log "no kexec, normal reboot: could not build kernel and device tree"
+		return 0
+	fi
+	if ! "$KEXEC_BIN" -l "$BMC_KEXEC_DIR/zImage" --dtb="$BMC_KEXEC_DIR/dtb" \
+		--command-line="$(cat "$BMC_KEXEC_CMDLINE")"; then
+		log "no kexec, normal reboot: kexec -l failed"
+		"$KEXEC_BIN" -u > /dev/null 2>&1 || :
+		return 0
+	fi
+	log "loaded; the reboot starts it without a reset"
+}
+
+#
+# exec
+#
+# Runlevel 6, last before /sbin/reboot, filesystems read-only. Returns only if
+# there is nothing to start or kexec -e failed; the reboot then goes on.
+#
+do_exec() {
+	if [ -n "${RUNLEVEL:-}" ] && [ "$RUNLEVEL" != 6 ]; then
+		return 0
+	fi
+	[ "$(cat "$BMC_KEXEC_LOADED" 2> /dev/null)" = 1 ] || return 0
+	if [ -e "$BMC_KEXEC_NOKEXEC" ]; then
+		log "$BMC_KEXEC_NOKEXEC exists, normal reboot"
+		"$KEXEC_BIN" -u > /dev/null 2>&1 || :
+		return 0
+	fi
+	log "starting the loaded kernel"
+	sync
+	"$KEXEC_BIN" -e
+	log "kexec -e failed ($?), normal reboot"
+	return 0
+}
+
+case "${1:-}" in
+load) load ;;
+exec) do_exec ;;
+prepare)
+	prepare "${2:-$BMC_KEXEC_DIR}" || exit 1
+	log "written: ${2:-$BMC_KEXEC_DIR}/zImage, ${2:-$BMC_KEXEC_DIR}/dtb"
+	;;
+check)
+	if reason=$(why_not); then
+		echo "a reboot now resets the board: $reason"
+	else
+		echo "a reboot now is a kexec (unless the load fails)"
+	fi
+	;;
+*)
+	echo "usage: $0 load|exec|prepare [DIR]|check" >&2
+	exit 2
+	;;
+esac

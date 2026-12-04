@@ -53,6 +53,7 @@ jobs:
           dash tests/osupdate.sh
           dash tests/osunstage.sh
           dash tests/mdev-tpi-msd-symlink.sh
+          dash tests/kexec-reboot.sh
 
       - name: contract tests (busybox ash, as on the board)
         run: |
@@ -63,6 +64,7 @@ jobs:
           busybox ash tests/osupdate.sh
           busybox ash tests/osunstage.sh
           busybox ash tests/mdev-tpi-msd-symlink.sh
+          busybox ash tests/kexec-reboot.sh
 
       # The gate is only as good as its ability to say no. If a mutation that
       # removes a rejection still passes the suite, the suite is decorative.
@@ -259,6 +261,7 @@ jobs:
             tests/osupdate.sh \
             tests/osunstage.sh \
             tests/mdev-tpi-msd-symlink.sh \
+            tests/kexec-reboot.sh \
             tp2bmc/package/bmcd/generate_self_signedx509.sh \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00sysrq \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00debugfs \
@@ -270,7 +273,8 @@ jobs:
             tp2bmc/board/tp2bmc/overlay/sbin/osupdate \
             tp2bmc/board/tp2bmc/overlay/sbin/osunstage \
             tp2bmc/board/tp2bmc/overlay/sbin/stage-gateway-note \
-            tp2bmc/board/tp2bmc/overlay/usr/bin/mdev-tpi-msd-symlink
+            tp2bmc/board/tp2bmc/overlay/usr/bin/mdev-tpi-msd-symlink \
+            tp2bmc/board/tp2bmc/overlay/sbin/kexec-reboot
 
   # A firmware release ships the LATEST bmcd, BMC-UI and tpi. Standing rule,
   # owner's, 2026-09-11. It is a check rather than a habit because every one of

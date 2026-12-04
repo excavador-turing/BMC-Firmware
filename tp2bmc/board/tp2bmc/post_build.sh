@@ -2,21 +2,53 @@
 
 set -euo pipefail
 # buildroots uboot-tools are ancient. Use the one from our uboot build.
-mkimage="$BUILD_DIR/uboot-*/tools/mkimage"
+# Not the glob alone: the target uboot-tools package (dumpimage, for the kexec
+# reboot) builds in uboot-tools-<version>/, which uboot-*/ matches too. Two
+# matches made the second mkimage an argument of the first, which then wrote
+# neither boot.scr.uimg nor the FIT and still exited 0: an image with an
+# empty /boot.
+mkimage=
+for m in "$BUILD_DIR"/uboot-*/tools/mkimage; do
+	case "$m" in "$BUILD_DIR"/uboot-tools-*) continue ;; esac
+	[ -z "$mkimage" ] || { echo "post_build.sh: more than one U-Boot build: $mkimage $m" >&2; exit 1; }
+	mkimage=$m
+done
+[ -x "$mkimage" ] || { echo "post_build.sh: no mkimage in the U-Boot build" >&2; exit 1; }
 
 cd "${0%/*}"
 mkdir -p $TARGET_DIR/boot/
-$mkimage -A arm -T script -d boot.scr $TARGET_DIR/boot/boot.scr.uimg
+"$mkimage" -A arm -T script -d boot.scr $TARGET_DIR/boot/boot.scr.uimg
 
 cp $PWD/*.its "$BINARIES_DIR/"
 cd "$BINARIES_DIR"
-$mkimage -E -f "turing-pi2.its" "$TARGET_DIR/boot/turing-pi2.itb"
+"$mkimage" -E -f "turing-pi2.its" "$TARGET_DIR/boot/turing-pi2.itb"
+for f in boot.scr.uimg turing-pi2.itb; do
+	[ -s "$TARGET_DIR/boot/$f" ] || { echo "post_build.sh: $TARGET_DIR/boot/$f was not written" >&2; exit 1; }
+done
 
 if [ -e ${TARGET_DIR}/etc/inittab ]; then
 	grep -qE '^GS0::' ${TARGET_DIR}/etc/inittab || \
     sed -i '/GENERIC_SERIAL/a\
 GS0::respawn:/sbin/getty -L ttyGS0 115200 vt100 # BMC-USB-OTG' ${TARGET_DIR}/etc/inittab
 fi
+
+# The kexec reboot (/sbin/kexec-reboot), runlevel 6 only, so poweroff and halt
+# never kexec: load after rcK while the filesystems are mounted, start it after
+# `umount -a -r`, right before /sbin/reboot, which runs only if it did not.
+# sysvinit runs the entries of a runlevel in file order. A changed Buildroot
+# inittab without these anchors fails the build instead of dropping the hook.
+inittab="${TARGET_DIR}/etc/inittab"
+if ! grep -q '^kxl:' "$inittab"; then
+	grep -q '^shd0:06:wait:/etc/init.d/rcK$' "$inittab" &&
+		grep -q '^shd2:06:wait:/bin/umount -a -r$' "$inittab" &&
+		grep -q '^reb0:6:wait:/sbin/reboot$' "$inittab" ||
+		{ echo "post_build.sh: inittab has no rcK/umount/reboot entries for the kexec hook" >&2; exit 1; }
+	sed -i -e '/^shd0:06:wait:\/etc\/init.d\/rcK$/a\
+kxl:6:wait:/sbin/kexec-reboot load' \
+		-e '/^reb0:6:wait:\/sbin\/reboot$/i\
+kxe:6:wait:/sbin/kexec-reboot exec' "$inittab"
+fi
+chmod 755 "${TARGET_DIR}/sbin/kexec-reboot"
 
 
 # tries to retrieve the official firmware version and print it into

@@ -159,6 +159,18 @@ BR2_PACKAGE_UTIL_LINUX_BINARIES=y
 # BR2_PACKAGE_UTIL_LINUX_UUIDD is not set
 BR2_PACKAGE_SSHPASS=y
 
+# The kexec reboot (/sbin/kexec-reboot): kexec, fdtget/fdtput/dtc to edit the
+# next device tree, dumpimage to take kernel and DTB out of the FIT. Only
+# dumpimage of uboot-tools: fw_printenv/fw_setenv come from libubootenv, which
+# reads /etc/fw_env.config; the uboot-tools pair must not replace them.
+BR2_PACKAGE_KEXEC=y
+BR2_PACKAGE_DTC=y
+BR2_PACKAGE_DTC_PROGRAMS=y
+BR2_PACKAGE_UBOOT_TOOLS=y
+BR2_PACKAGE_UBOOT_TOOLS_FIT_SUPPORT=y
+BR2_PACKAGE_UBOOT_TOOLS_DUMPIMAGE=y
+# BR2_PACKAGE_UBOOT_TOOLS_FWPRINTENV is not set
+
 # Custom packages
 BR2_PACKAGE_BMCD=y
 BR2_PACKAGE_BMC_INSTALLER=y

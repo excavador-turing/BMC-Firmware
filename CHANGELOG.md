@@ -35,6 +35,22 @@ or newer, and the new bmcd needs the new scripts.
 
 ### Added
 
+- **A reboot of the BMC is a kexec, so the nodes keep their power on a v2.4
+  board.** Ported from Joerg Jungermann ([@j0ju](https://github.com/j0ju))'s
+  kexec reboot in
+  [j0ju/sbc-fw-alchemy](https://github.com/j0ju/sbc-fw-alchemy/blob/4ded58b4c4cea8c954555a833c151960faf19000/docs/TuringPi2-Alpine/BMC-KExec.md),
+  which he tested on v2.4 and v2.5.1 boards. `/sbin/kexec-reboot` loads the
+  kernel and device tree of the running FIT (with `regulator-boot-on` on every
+  node rail that is on) after `rcK`, and starts them after `umount -a -r`,
+  runlevel 6 only. It falls back to a normal reset when `/run/nokexec` exists,
+  when `nextboot` is armed or unreadable (a staged update must boot through
+  U-Boot), on a safe-mode or postupdate boot, off any root but `rootfs`, and
+  on any error. A kexec boot has `/proc/device-tree/chosen/bmc-kexec`. Also
+  from him: the RTL8201F reset is held released by a gpio-hog instead of the
+  PHY's `reset-gpios` (else "EMAC reset timeout" after a kexec), and the
+  realtek-smi command lock is a mutex ("scheduling while atomic" under GPIO
+  traffic). Adds kexec-tools, dtc programs and dumpimage to the image.
+  **Not yet tested on a board built from this tree.**
 - **A node in mass-storage mode gets a stable `/dev/disk/by-tpi/nodeN` link**
   ([#145](https://github.com/excavador-turing/BMC-Firmware/pull/145), landed as
   [#148](https://github.com/excavador-turing/BMC-Firmware/pull/148), Refs #140).
