@@ -23,14 +23,30 @@ bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$*"; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
 bin="$work/bin"
-mkdir -p "$bin" "$work/regulators"
+mkdir -p "$bin" "$work/regulators" "$work/overlay" "$work/chosen"
+log="$work/overlay/kexec-reboot.log"
+echo '123.45 200.00' > "$work/uptime"
 
-# kexec: records its arguments; -l fails when STUB_KEXEC_FAIL is set
+# kexec: records its arguments; -l fails when STUB_KEXEC_FAIL is set, -e
+# returns 3 (a kexec that did not happen)
 cat > "$bin/kexec" <<'STUB'
 #!/bin/sh
 echo "kexec $*" >> "$STUB_TRACE"
-case "$1" in -l) [ -z "${STUB_KEXEC_FAIL:-}" ] || exit 1 ;; esac
+case "$1" in
+-l) [ -z "${STUB_KEXEC_FAIL:-}" ] || { echo 'kexec_load failed: Invalid argument' >&2; exit 1; } ;;
+-e) exit 3 ;;
+esac
 exit 0
+STUB
+# mount, sync: record; mount fails when STUB_MOUNT_FAIL is set
+cat > "$bin/mount" <<'STUB'
+#!/bin/sh
+echo "mount $*" >> "$STUB_TRACE"
+[ -z "${STUB_MOUNT_FAIL:-}" ]
+STUB
+cat > "$bin/sync" <<'STUB'
+#!/bin/sh
+echo "sync" >> "$STUB_TRACE"
 STUB
 cat > "$bin/fw_printenv" <<'STUB'
 #!/bin/sh
@@ -86,6 +102,15 @@ run() {
 	BMC_KEXEC_NOKEXEC="$work/nokexec" \
 	BMC_KEXEC_CMDLINE="$work/cmdline" \
 	BMC_KEXEC_LOADED="$work/loaded" \
+	BMC_KEXEC_LOG="$log" \
+	BMC_KEXEC_LOG_KEEP="${KEEP:-300}" \
+	BMC_KEXEC_LOG_MNT="$work/overlay" \
+	BMC_KEXEC_KMSG="$work/kmsg" \
+	BMC_KEXEC_UPTIME="$work/uptime" \
+	BMC_KEXEC_CHOSEN="$work/chosen" \
+	BMC_KEXEC_BOOT_ID="$work/boot_id" \
+	MOUNT_BIN="$bin/mount" \
+	SYNC_BIN="$bin/sync" \
 	RUNLEVEL="${RUNLEVEL:-6}" \
 	sh "$SCRIPT" "$@" > "$work/out" 2>&1
 }
@@ -161,6 +186,117 @@ fi
 rm -f "$work/nokexec"
 RUNLEVEL=0 run exec
 grep -q '^kexec -e' "$work/trace" && bad "runlevel 0 ran kexec -e" || ok "runlevel 0 never runs kexec -e"
+
+# has LOG PATTERN: grep -E in the persistent log
+has() { grep -qE -- "$1" "$log"; }
+
+echo "4. load and exec leave a log that survives the reboot"
+normal_boot
+rm -f "$log"; : > "$work/kmsg"; echo 0 > "$work/loaded"
+run load
+ts='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z up=123\.45 '
+has "${ts}load: RUNLEVEL=6 " && ok "a line: UTC time, uptime, step, message" \
+	|| bad "no timestamped RUNLEVEL line: $(cat "$log" 2>&1)"
+if has 'load: why_not: nothing against a kexec' && has 'load: fw_printenv -n nextboot: exit 1: .*not defined' \
+	&& has 'load: dumpimage -T flat_dt -p 0 .*: exit 0' && has 'load: dtc -q -I dtb -O dts .*: exit 0' \
+	&& has 'load: kexec -l .*--dtb=.*: exit 0$' && has 'load: done in [0-9.]+ s, kexec_loaded=0$'; then
+	ok "load logs why_not, each tool with its exit status, the time and kexec_loaded"
+else
+	bad "load log incomplete: $(cat "$log")"
+fi
+grep -q '^kexec-reboot: load: RUNLEVEL=6' "$work/kmsg" && ok "each line also goes to /dev/kmsg" \
+	|| bad "nothing on kmsg: $(cat "$work/kmsg")"
+grep -q '^kexec-reboot: loaded' "$work/out" && ok "and still to stdout" || bad "stdout: $(cat "$work/out")"
+STUB_KEXEC_FAIL=1 run load
+has 'load: kexec -l .*: exit 1: kexec_load failed: Invalid argument$' \
+	&& ok "kexec -l's stderr is in the log" || bad "no kexec -l stderr: $(tail -n 5 "$log")"
+STUB_NEXTBOOT=unreadable run load
+has 'load: no kexec, normal reboot: cannot read nextboot' && ok "a refusal is in the log" \
+	|| bad "no refusal logged: $(tail -n 3 "$log")"
+
+rm -f "$log"
+run check
+[ ! -e "$log" ] && ok "check writes no log" || bad "check wrote $(cat "$log")"
+
+seq 1 400 | sed 's/^/old line /' > "$log"
+KEEP=20 run load
+n=$(wc -l < "$log" | tr -d ' ')
+if [ "$n" = 20 ] && tail -n 1 "$log" | grep -q 'load: done in' && ! grep -qx 'old line 380' "$log"; then
+	ok "the log is cut to its last BMC_KEXEC_LOG_KEEP lines"
+else
+	bad "cap: $n lines: $(head -n 2 "$log")"
+fi
+[ ! -e "$log.new" ] && ok "no temporary file left" || bad "$log.new left"
+
+normal_boot
+rm -f "$log"; echo 1 > "$work/loaded"
+run exec
+seq=$(grep -E '^(mount|sync|kexec)' "$work/trace" | tr '\n' '|')
+want="mount -o remount,rw $work/overlay|sync|mount -o remount,ro $work/overlay|sync|kexec -e|"
+case "$seq" in
+"$want"*) ok "the marker: remount rw, append, sync, remount ro, then kexec -e" ;;
+*) bad "exec order: $seq" ;;
+esac
+if has 'exec: starting kexec -e$' && has 'exec: kexec -e returned \(exit 3\), normal reboot$' \
+	&& [ "$(grep -c 'exec: ' "$log")" = 2 ]; then
+	ok "\"exec: starting kexec -e\", and a kexec -e that returns, are in the log"
+else
+	bad "exec log: $(cat "$log")"
+fi
+rm -f "$log"; : > "$work/kmsg"
+STUB_MOUNT_FAIL=1 run exec
+if grep -q '^kexec -e' "$work/trace" && grep -q "cannot remount $work/overlay read-write" "$work/kmsg" \
+	&& [ ! -e "$log" ]; then
+	ok "a remount that fails only logs to kmsg; kexec -e still runs"
+else
+	bad "remount failure: $(cat "$work/trace" "$work/kmsg")"
+fi
+rm -f "$log"; echo 0 > "$work/loaded"
+run exec
+has 'exec: kexec_loaded=0, nothing to start, normal reboot$' && ok "exec logs kexec_loaded != 1" \
+	|| bad "no early return logged: $(cat "$log" 2>&1)"
+echo 1 > "$work/loaded"; touch "$work/nokexec"
+run exec
+has 'exec: .*nokexec exists, normal reboot$' && ok "exec logs nokexec" || bad "no nokexec line: $(cat "$log")"
+rm -f "$work/nokexec"
+RUNLEVEL=0 run exec
+has 'exec: runlevel 0 is not a reboot' && ok "exec logs a runlevel that is not 6" || bad "no runlevel line: $(cat "$log")"
+
+echo "5. status judges the boot from the log"
+rm -f "$log" "$work/chosen/bmc-kexec" "$work/boot_id"
+run status
+if grep -q 'no log at' "$work/out" && [ ! -e "$log" ]; then
+	ok "no log: says so, writes nothing"
+else
+	bad "status without a log: $(cat "$work/out")"
+fi
+marker() {
+	printf '%s\n' '2026-12-05T10:00:00Z up=99.00 load: done in 2.00 s, kexec_loaded=1' \
+		'2026-12-05T10:00:01Z up=100.00 exec: starting kexec -e' > "$log"
+}
+marker
+run status
+has 'boot: previous kexec did not reach the new kernel or it died \(this boot came through U-Boot\)' \
+	&& ok "marker last, no /chosen/bmc-kexec: the kexec died" || bad "died: $(cat "$log")"
+marker
+printf '1733392801\000' > "$work/chosen/bmc-kexec"
+run status
+has 'boot: kexec boot OK \(bmc-kexec=1733392801' && ok "/chosen/bmc-kexec: kexec boot OK with its value" \
+	|| bad "kexec OK: $(cat "$log")"
+rm -f "$work/chosen/bmc-kexec"
+printf '%s\n' '2026-12-05T10:00:00Z up=99.00 load: no kexec, normal reboot: /run/nokexec exists' \
+	'2026-12-05T10:00:01Z up=100.00 exec: kexec_loaded=0, nothing to start, normal reboot' > "$log"
+run status
+has 'boot: normal U-Boot boot$' && ok "no marker, no /chosen/bmc-kexec: normal U-Boot boot" || bad "normal: $(cat "$log")"
+marker
+echo 0f00-ba11 > "$work/boot_id"
+run status; run status
+if [ "$(grep -c 'boot: ' "$log")" = 1 ] && has 'did not reach .*\[boot_id=0f00-ba11\]$'; then
+	ok "one verdict per boot (boot_id), a second run only prints it"
+else
+	bad "status twice: $(cat "$log")"
+fi
+rm -f "$work/boot_id"
 
 echo
 echo "passed $PASS, failed $FAIL"
