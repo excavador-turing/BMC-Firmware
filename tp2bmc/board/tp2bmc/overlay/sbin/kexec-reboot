@@ -40,9 +40,17 @@
 # By hand:
 #   kexec-reboot prepare [DIR]   build kernel and device tree only, no load
 #   kexec-reboot check           say whether a reboot now would kexec
+#   kexec-reboot status          how this boot started (also run at boot)
 #
 # A kexec boot has /chosen/bmc-kexec (the time of the load, seconds since the
 # epoch) in its device tree: /proc/device-tree/chosen/bmc-kexec.
+#
+# load, exec and status log to /mnt/overlay/kexec-reboot.log, which survives
+# the reboot, and to /dev/kmsg. The last line `exec` writes before a kexec is
+# "exec: starting kexec -e"; at the next boot S95kexec-status runs `status`,
+# which adds one "boot:" line: a kexec boot, a normal U-Boot boot, or a kexec
+# that never reached the new kernel (the marker is the last line, and this boot
+# has no /chosen/bmc-kexec).
 
 # Every path can be overridden, for tests/kexec-reboot.sh and for a dry run.
 : "${BMC_KEXEC_FDT:=/sys/firmware/fdt}"
@@ -73,10 +81,94 @@ fi
 /soc/i2c@2502800/eeprom@50 read-only
 /soc/spi@4025000/flash@0/partitions/partition@0 read-only}"
 
-log() { echo "kexec-reboot: $*"; }
+# The persistent log. /run is tmpfs and the console is the only other witness,
+# so without it nobody can tell afterwards which step of a reboot failed. On
+# the UBIFS of the overlay, beside postupdate.log; the last
+# BMC_KEXEC_LOG_KEEP lines are kept. One line each:
+#   2026-12-05T10:11:12Z up=123.45 load: kexec -l ...: exit 0
+: "${BMC_KEXEC_LOG:=/mnt/overlay/kexec-reboot.log}"
+: "${BMC_KEXEC_LOG_KEEP:=300}"
+# the mount point of the log's filesystem, remounted read-write around each
+# line of `exec` (after `umount -a -r` it is read-only)
+: "${BMC_KEXEC_LOG_MNT:=/mnt/overlay}"
+: "${BMC_KEXEC_KMSG:=/dev/kmsg}"
+: "${BMC_KEXEC_UPTIME:=/proc/uptime}"
+: "${BMC_KEXEC_CHOSEN:=/proc/device-tree/chosen}"
+: "${BMC_KEXEC_BOOT_ID:=/proc/sys/kernel/random/boot_id}"
+: "${MOUNT_BIN:=mount}"
+: "${SYNC_BIN:=sync}"
 
-kx_die()  { echo "kexec-reboot: E: $*" >&2; exit 1; }
-kx_info() { echo "kexec-reboot: $*"; }
+# The step being logged (load, exec, boot); empty for check and prepare by
+# hand, which write neither the persistent log nor /dev/kmsg.
+KX_STEP=
+# set in exec: the log's filesystem is read-only, remount it for each line
+KX_REMOUNT=
+
+kx_uptime() {
+	kxl_up=
+	{ read -r kxl_up _ < "$BMC_KEXEC_UPTIME"; } 2> /dev/null || :
+	echo "${kxl_up:-?}"
+}
+
+# kx_since UPTIME: seconds from then to now
+kx_since() {
+	LC_ALL=C awk -v a="$1" -v b="$(kx_uptime)" 'BEGIN { printf "%.2f", b - a }'
+}
+
+# kx_oneline TEXT: newlines as " | ", for a tool's output in one log line
+kx_oneline() {
+	printf '%s\n' "$1" | awk 'NR > 1 { printf " | " } { printf "%s", $0 }'
+}
+
+kx_kmsg() {
+	[ -w "$BMC_KEXEC_KMSG" ] || return 0
+	{ printf 'kexec-reboot: %s\n' "$*" >> "$BMC_KEXEC_KMSG"; } 2> /dev/null || :
+}
+
+# kx_append LINE: to the persistent log, cut to its last BMC_KEXEC_LOG_KEEP
+# lines; fails if the line could not be written
+kx_append() {
+	[ -d "${BMC_KEXEC_LOG%/*}" ] || return 1
+	{ printf '%s\n' "$1" >> "$BMC_KEXEC_LOG"; } 2> /dev/null || return 1
+	kxl_n=$(wc -l < "$BMC_KEXEC_LOG" 2> /dev/null | tr -d ' ')
+	[ "${kxl_n:-0}" -gt "$BMC_KEXEC_LOG_KEEP" ] 2> /dev/null || return 0
+	if tail -n "$BMC_KEXEC_LOG_KEEP" "$BMC_KEXEC_LOG" > "$BMC_KEXEC_LOG.new" 2> /dev/null; then
+		mv -f "$BMC_KEXEC_LOG.new" "$BMC_KEXEC_LOG" 2> /dev/null || :
+	fi
+	rm -f "$BMC_KEXEC_LOG.new" 2> /dev/null
+	return 0
+}
+
+# kx_persist LINE: kx_append; in exec around a remount read-write and back.
+# Every failure goes to /dev/kmsg only and never stops the reboot.
+kx_persist() {
+	if [ -z "$KX_REMOUNT" ]; then
+		kx_append "$1" || kx_kmsg "cannot write $BMC_KEXEC_LOG"
+		return 0
+	fi
+	if ! "$MOUNT_BIN" -o remount,rw "$BMC_KEXEC_LOG_MNT" > /dev/null 2>&1; then
+		kx_kmsg "cannot remount $BMC_KEXEC_LOG_MNT read-write, not in $BMC_KEXEC_LOG"
+		return 0
+	fi
+	kx_append "$1" || kx_kmsg "cannot write $BMC_KEXEC_LOG"
+	"$SYNC_BIN" > /dev/null 2>&1 || kx_kmsg "sync failed"
+	"$MOUNT_BIN" -o remount,ro "$BMC_KEXEC_LOG_MNT" > /dev/null 2>&1 ||
+		kx_kmsg "cannot remount $BMC_KEXEC_LOG_MNT read-only"
+	return 0
+}
+
+# kx_rec MSG: to /dev/kmsg and the persistent log, not to stdout (why_not's
+# stdout is its answer); nothing outside a logged step
+kx_rec() {
+	[ -n "$KX_STEP" ] || return 0
+	kx_kmsg "$KX_STEP: $*"
+	kx_persist "$(date -u +%Y-%m-%dT%H:%M:%SZ) up=$(kx_uptime) $KX_STEP: $*"
+}
+
+log() { echo "kexec-reboot: $*"; kx_rec "$*"; }
+
+kx_die()  { echo "kexec-reboot: E: $*" >&2; kx_rec "E: $*"; exit 1; }
+kx_info() { echo "kexec-reboot: $*"; kx_rec "$*"; }
 
 kx_need() {
 	for c in "$@"; do
@@ -123,6 +215,7 @@ why_not() {
 	# fw_printenv -n exits non-zero both for a variable that is not set and
 	# for an environment it cannot read; only the first says "not defined".
 	out=$("$FW_PRINTENV_BIN" -n nextboot 2>&1) && rc=0 || rc=$?
+	kx_rec "$FW_PRINTENV_BIN -n nextboot: exit $rc${out:+: $(kx_oneline "$out")}"
 	if [ "$rc" -eq 0 ]; then
 		if [ -n "$out" ]; then
 			echo "nextboot is armed (a staged firmware update), U-Boot must boot it"
@@ -160,7 +253,9 @@ kx_fit_extract() {
 	i=0
 	for img in $(fdtget -l "$itb" /images); do
 		if [ "$img" = "$name" ]; then
-			dumpimage -T flat_dt -p $i -o "$out" "$itb" > /dev/null || kx_die "dumpimage failed"
+			kxl_o=$(dumpimage -T flat_dt -p $i -o "$out" "$itb" 2>&1) && kxl_rc=0 || kxl_rc=$?
+			kx_rec "dumpimage -T flat_dt -p $i -o $out $itb: exit $kxl_rc"
+			[ "$kxl_rc" = 0 ] || kx_die "dumpimage failed: $(kx_oneline "$kxl_o")"
 			[ -s "$out" ] || kx_die "dumpimage wrote nothing for $kind '$name'"
 			kx_info "$kind: $name (FIT config $conf)"
 			return 0
@@ -193,9 +288,11 @@ kx_cells() {
 # (/reserved-memory/memreserve@ADDR, one address and size cell each).
 kx_copy_memreserve() {
 	out="$1"
-	rsv="$(dtc -q -I dtb -O dts "$BMC_KEXEC_FDT" |
-		sed -n 's|^/memreserve/[[:space:]]*\(0x[0-9a-fA-F]*\)[[:space:]]*\(0x[0-9a-fA-F]*\);.*|\1 \2|p')" ||
-		kx_die "dtc failed on $BMC_KEXEC_FDT"
+	kxl_dts=$(dtc -q -I dtb -O dts "$BMC_KEXEC_FDT" 2> /dev/null) && kxl_rc=0 || kxl_rc=$?
+	kx_rec "dtc -q -I dtb -O dts $BMC_KEXEC_FDT: exit $kxl_rc"
+	[ "$kxl_rc" = 0 ] || kx_die "dtc failed on $BMC_KEXEC_FDT"
+	rsv="$(printf '%s\n' "$kxl_dts" |
+		sed -n 's|^/memreserve/[[:space:]]*\(0x[0-9a-fA-F]*\)[[:space:]]*\(0x[0-9a-fA-F]*\);.*|\1 \2|p')"
 	for n in $(fdtget -l "$BMC_KEXEC_FDT" /reserved-memory 2> /dev/null); do
 		case "$n" in memreserve@*) ;; *) continue ;; esac
 		# shellcheck disable=SC2046
@@ -319,9 +416,10 @@ prepare() {
 # load
 #
 # Runlevel 6, after rcK. Never fails: a refusal or an error leaves nothing
-# loaded, and `exec` then has nothing to start.
+# loaded, and `exec` then has nothing to start. Logs the runlevel, each tool
+# with its exit status, the time it took and kexec_loaded at the end.
 #
-load() {
+load_steps() {
 	if [ -n "${RUNLEVEL:-}" ] && [ "$RUNLEVEL" != 6 ]; then
 		log "runlevel $RUNLEVEL is not a reboot, no kexec"
 		return 0
@@ -330,6 +428,7 @@ load() {
 		log "no kexec, normal reboot: $reason"
 		return 0
 	fi
+	kx_rec "why_not: nothing against a kexec"
 	if ! command -v "$KEXEC_BIN" > /dev/null; then
 		log "no kexec, normal reboot: $KEXEC_BIN missing"
 		return 0
@@ -339,8 +438,12 @@ load() {
 		log "no kexec, normal reboot: could not build kernel and device tree"
 		return 0
 	fi
-	if ! "$KEXEC_BIN" -l "$BMC_KEXEC_DIR/zImage" --dtb="$BMC_KEXEC_DIR/dtb" \
-		--command-line="$(cat "$BMC_KEXEC_CMDLINE")"; then
+	kxl_cl=$(cat "$BMC_KEXEC_CMDLINE")
+	kxl_o=$("$KEXEC_BIN" -l "$BMC_KEXEC_DIR/zImage" --dtb="$BMC_KEXEC_DIR/dtb" \
+		--command-line="$kxl_cl" 2>&1) && kxl_rc=0 || kxl_rc=$?
+	[ -z "$kxl_o" ] || printf '%s\n' "$kxl_o"
+	kx_rec "$KEXEC_BIN -l $BMC_KEXEC_DIR/zImage --dtb=$BMC_KEXEC_DIR/dtb --command-line=$kxl_cl: exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
+	if [ "$kxl_rc" != 0 ]; then
 		log "no kexec, normal reboot: kexec -l failed"
 		"$KEXEC_BIN" -u > /dev/null 2>&1 || :
 		return 0
@@ -348,32 +451,84 @@ load() {
 	log "loaded; the reboot starts it without a reset"
 }
 
+load() {
+	KX_STEP="load"
+	kxl_t0=$(kx_uptime)
+	kx_rec "RUNLEVEL=${RUNLEVEL:-unset} PREVLEVEL=${PREVLEVEL:-unset}"
+	load_steps
+	kx_rec "done in $(kx_since "$kxl_t0") s, kexec_loaded=$(cat "$BMC_KEXEC_LOADED" 2> /dev/null || echo unreadable)"
+}
+
 #
 # exec
 #
 # Runlevel 6, last before /sbin/reboot, filesystems read-only. Returns only if
-# there is nothing to start or kexec -e failed; the reboot then goes on.
+# there is nothing to start or kexec -e failed; the reboot then goes on. Each
+# line reaches the persistent log through a remount read-write and back (see
+# kx_persist), so the log shows whether this step ran and what it did; the
+# last line before a kexec is "exec: starting kexec -e".
 #
 do_exec() {
+	KX_STEP="exec"
+	KX_REMOUNT=1
 	if [ -n "${RUNLEVEL:-}" ] && [ "$RUNLEVEL" != 6 ]; then
+		log "runlevel $RUNLEVEL is not a reboot, nothing to start"
 		return 0
 	fi
-	[ "$(cat "$BMC_KEXEC_LOADED" 2> /dev/null)" = 1 ] || return 0
+	kxl_l=$(cat "$BMC_KEXEC_LOADED" 2> /dev/null)
+	if [ "$kxl_l" != 1 ]; then
+		log "kexec_loaded=${kxl_l:-unreadable}, nothing to start, normal reboot"
+		return 0
+	fi
 	if [ -e "$BMC_KEXEC_NOKEXEC" ]; then
 		log "$BMC_KEXEC_NOKEXEC exists, normal reboot"
 		"$KEXEC_BIN" -u > /dev/null 2>&1 || :
 		return 0
 	fi
-	log "starting the loaded kernel"
-	sync
-	"$KEXEC_BIN" -e
-	log "kexec -e failed ($?), normal reboot"
+	log "starting kexec -e"
+	"$SYNC_BIN"
+	"$KEXEC_BIN" -e && kxl_rc=0 || kxl_rc=$?
+	log "kexec -e returned (exit $kxl_rc), normal reboot"
+	return 0
+}
+
+#
+# status
+#
+# Once per boot (/etc/init.d/S95kexec-status): how this boot started, judged
+# from the persistent log and /chosen/bmc-kexec. A boot whose log already has
+# its verdict (the same boot_id) only prints it. Never fails.
+#
+status() {
+	KX_STEP="boot"
+	if [ ! -f "$BMC_KEXEC_LOG" ]; then
+		echo "kexec-reboot: no log at $BMC_KEXEC_LOG, no reboot of this firmware logged yet"
+		return 0
+	fi
+	kxl_id=$(cat "$BMC_KEXEC_BOOT_ID" 2> /dev/null) || kxl_id=
+	if [ -n "$kxl_id" ] && grep -F "[boot_id=$kxl_id]" "$BMC_KEXEC_LOG"; then
+		return 0
+	fi
+	kxl_last=$(tail -n 1 "$BMC_KEXEC_LOG" 2> /dev/null)
+	# drop the timestamp and the uptime: "exec: starting kexec -e"
+	kxl_last=${kxl_last#* }
+	kxl_last=${kxl_last#* }
+	kxl_tag=${kxl_id:+ [boot_id=$kxl_id]}
+	if [ -e "$BMC_KEXEC_CHOSEN/bmc-kexec" ]; then
+		kxl_v=$(tr -d '\000' < "$BMC_KEXEC_CHOSEN/bmc-kexec" 2> /dev/null)
+		log "kexec boot OK (bmc-kexec=${kxl_v:-?}, the load's time in seconds since the epoch)$kxl_tag"
+	elif [ "$kxl_last" = "exec: starting kexec -e" ]; then
+		log "previous kexec did not reach the new kernel or it died (this boot came through U-Boot)$kxl_tag"
+	else
+		log "normal U-Boot boot$kxl_tag"
+	fi
 	return 0
 }
 
 case "${1:-}" in
 load) load ;;
 exec) do_exec ;;
+status) status ;;
 prepare)
 	prepare "${2:-$BMC_KEXEC_DIR}" || exit 1
 	log "written: ${2:-$BMC_KEXEC_DIR}/zImage, ${2:-$BMC_KEXEC_DIR}/dtb"
@@ -386,7 +541,7 @@ check)
 	fi
 	;;
 *)
-	echo "usage: $0 load|exec|prepare [DIR]|check" >&2
+	echo "usage: $0 load|exec|status|prepare [DIR]|check" >&2
 	exit 2
 	;;
 esac

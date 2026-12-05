@@ -48,7 +48,7 @@ kxl:6:wait:/sbin/kexec-reboot load' \
 		-e '/^reb0:6:wait:\/sbin\/reboot$/i\
 kxe:6:wait:/sbin/kexec-reboot exec' "$inittab"
 fi
-chmod 755 "${TARGET_DIR}/sbin/kexec-reboot"
+chmod 755 "${TARGET_DIR}/sbin/kexec-reboot" "${TARGET_DIR}/etc/init.d/S95kexec-status"
 
 
 # tries to retrieve the official firmware version and print it into

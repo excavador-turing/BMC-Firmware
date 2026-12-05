@@ -1,0 +1,13 @@
+#!/bin/sh
+#
+# How this boot started, once per boot: one "boot:" line in
+# /mnt/overlay/kexec-reboot.log (a kexec boot, a normal U-Boot boot, or a
+# kexec that never reached the new kernel). See /sbin/kexec-reboot. Never
+# fails the boot.
+
+case "$1" in
+start)
+	[ ! -x /sbin/kexec-reboot ] || /sbin/kexec-reboot status || :
+	;;
+esac
+exit 0
