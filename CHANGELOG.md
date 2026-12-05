@@ -116,6 +116,20 @@ or newer, and the new bmcd needs the new scripts.
 
 ### Fixed
 
+- **The kexec reboot's exec step ran without /proc and /sys, so a reboot was
+  never a kexec** (Refs #179). On a v2.5 board with v2.58.0-rc.5, `load`
+  logged `kexec -l ... exit 0` and `kexec_loaded=1`, but no `exec:` line
+  followed, and the board reset through U-Boot. BusyBox `umount -a -r`, which
+  runs just before the exec step, unmounts every filesystem that is not busy,
+  `/proc` and `/sys` among them. `/sys/kernel/kexec_loaded` was then
+  unreadable (also for `kexec -e`), and BusyBox `mount` could not remount
+  `/mnt/overlay` without `/proc/mounts`, so the log line reached nothing but
+  `/dev/kmsg`. `exec` now mounts `/proc` and `/sys` again first and logs
+  `exec: mounted /proc and /sys again after umount -a -r`; a mount that fails
+  is logged and the reboot goes on. `status` has a fourth verdict, `boot: kexec
+  was loaded but the exec step left no trace (this boot came through U-Boot)`,
+  for a log that ends in a load that loaded a kernel. The kexec reboot is Joerg
+  Jungermann's ([@j0ju](https://github.com/j0ju)) work.
 - **A node in mass-storage mode got no `/dev/disk/by-tpi/nodeN` link on a v2.4
   board** (Refs #145, #148, #225). Measured on our own v2.4 board with firmware
   v2.58.0-rc.2: `tpi advanced msd -n 1` on a Raspberry Pi CM4 attached the disk
@@ -326,7 +340,9 @@ for each of these, so a suite that cannot say no fails.
   smaller cap), that `check` writes nothing, the order remount read-write,
   append, sync, remount read-only, `kexec -e`, a failed remount that still
   reaches `kexec -e`, every early return of `exec`, and the three `status`
-  verdicts, once per boot.
+  verdicts, once per boot. Also `/proc` and `/sys` missing in `exec` and
+  mounted again before anything else, a mount that fails, and the
+  "loaded but no trace of exec" verdict.
 
 ## [v2.57.0] — 2026-11-25
 

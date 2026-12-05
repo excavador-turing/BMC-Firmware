@@ -48,9 +48,10 @@
 # load, exec and status log to /mnt/overlay/kexec-reboot.log, which survives
 # the reboot, and to /dev/kmsg. The last line `exec` writes before a kexec is
 # "exec: starting kexec -e"; at the next boot S95kexec-status runs `status`,
-# which adds one "boot:" line: a kexec boot, a normal U-Boot boot, or a kexec
+# which adds one "boot:" line: a kexec boot, a normal U-Boot boot, a kexec
 # that never reached the new kernel (the marker is the last line, and this boot
-# has no /chosen/bmc-kexec).
+# has no /chosen/bmc-kexec), or a kernel loaded with no trace of the exec step
+# after it.
 
 # Every path can be overridden, for tests/kexec-reboot.sh and for a dry run.
 : "${BMC_KEXEC_FDT:=/sys/firmware/fdt}"
@@ -96,6 +97,9 @@ fi
 : "${BMC_KEXEC_CHOSEN:=/proc/device-tree/chosen}"
 : "${BMC_KEXEC_BOOT_ID:=/proc/sys/kernel/random/boot_id}"
 : "${MOUNT_BIN:=mount}"
+# where exec mounts proc and sysfs again after `umount -a -r` (see do_exec)
+: "${BMC_KEXEC_PROC:=/proc}"
+: "${BMC_KEXEC_SYS:=/sys}"
 : "${SYNC_BIN:=sync}"
 
 # The step being logged (load, exec, boot); empty for check and prepare by
@@ -468,9 +472,40 @@ load() {
 # kx_persist), so the log shows whether this step ran and what it did; the
 # last line before a kexec is "exec: starting kexec -e".
 #
+# BusyBox `umount -a -r` (shd2, before kxe) unmounts every filesystem that is
+# not busy, /proc and /sys included (measured on a board with rc.5). Without
+# them /sys/kernel/kexec_loaded is unreadable (here and in kexec -e), and
+# BusyBox mount, which reads /proc/mounts, cannot remount the log's
+# filesystem. So exec mounts both again first, before it logs anything. /run
+# and /tmp may be gone as well: nothing below needs them except the
+# /run/nokexec check, which load has already made while /run was mounted.
+#
+kx_mount_again() {
+	kxl_again=''
+	kxl_fail=''
+	if [ ! -e "$BMC_KEXEC_PROC/mounts" ]; then
+		if "$MOUNT_BIN" -t proc proc "$BMC_KEXEC_PROC" > /dev/null 2>&1; then
+			kxl_again=$BMC_KEXEC_PROC
+		else
+			kxl_fail=$BMC_KEXEC_PROC
+		fi
+	fi
+	if [ ! -d "$BMC_KEXEC_SYS/kernel" ]; then
+		if "$MOUNT_BIN" -t sysfs sysfs "$BMC_KEXEC_SYS" > /dev/null 2>&1; then
+			kxl_again="${kxl_again:+$kxl_again and }$BMC_KEXEC_SYS"
+		else
+			kxl_fail="${kxl_fail:+$kxl_fail and }$BMC_KEXEC_SYS"
+		fi
+	fi
+	[ -z "$kxl_again" ] || log "mounted $kxl_again again after umount -a -r"
+	[ -z "$kxl_fail" ] || log "cannot mount $kxl_fail again after umount -a -r"
+	return 0
+}
+
 do_exec() {
 	KX_STEP="exec"
 	KX_REMOUNT=1
+	kx_mount_again
 	if [ -n "${RUNLEVEL:-}" ] && [ "$RUNLEVEL" != 6 ]; then
 		log "runlevel $RUNLEVEL is not a reboot, nothing to start"
 		return 0
@@ -490,6 +525,16 @@ do_exec() {
 	"$KEXEC_BIN" -e && kxl_rc=0 || kxl_rc=$?
 	log "kexec -e returned (exit $kxl_rc), normal reboot"
 	return 0
+}
+
+# kx_loaded_no_exec LAST: the log ends in a load (LAST, without its time,
+# is a load: line) whose last run loaded the kernel, and no exec: line came
+# after it
+kx_loaded_no_exec() {
+	case "$1" in load:*) ;; *) return 1 ;; esac
+	kxl_ll=$(grep -E '^[^ ]+ [^ ]+ load: (RUNLEVEL=|loaded; )' "$BMC_KEXEC_LOG" 2> /dev/null | tail -n 1)
+	case "$kxl_ll" in *" load: loaded; "*) return 0 ;; esac
+	return 1
 }
 
 #
@@ -519,6 +564,8 @@ status() {
 		log "kexec boot OK (bmc-kexec=${kxl_v:-?}, the load's time in seconds since the epoch)$kxl_tag"
 	elif [ "$kxl_last" = "exec: starting kexec -e" ]; then
 		log "previous kexec did not reach the new kernel or it died (this boot came through U-Boot)$kxl_tag"
+	elif kx_loaded_no_exec "$kxl_last"; then
+		log "kexec was loaded but the exec step left no trace (this boot came through U-Boot)$kxl_tag"
 	else
 		log "normal U-Boot boot$kxl_tag"
 	fi
