@@ -33,21 +33,28 @@ GS0::respawn:/sbin/getty -L ttyGS0 115200 vt100 # BMC-USB-OTG' ${TARGET_DIR}/etc
 fi
 
 # The kexec reboot (/sbin/kexec-reboot), runlevel 6 only, so poweroff and halt
-# never kexec: load after rcK while the filesystems are mounted, start it after
-# `umount -a -r`, right before /sbin/reboot, which runs only if it did not.
+# never kexec: load after rcK, exec after swapoff and before `umount -a -r`,
+# while every filesystem is still mounted and its log can be written. exec
+# runs umount -a -r itself before kexec -e; when it returns (nothing loaded, or
+# kexec -e failed) the inittab's own umount and /sbin/reboot follow.
 # sysvinit runs the entries of a runlevel in file order. A changed Buildroot
-# inittab without these anchors fails the build instead of dropping the hook.
+# inittab without these anchors, or with the hook out of order, fails the
+# build instead of dropping or misplacing the hook. Old kx lines are dropped
+# first, so a rebuild into the same target puts them where they belong now.
 inittab="${TARGET_DIR}/etc/inittab"
-if ! grep -q '^kxl:' "$inittab"; then
-	grep -q '^shd0:06:wait:/etc/init.d/rcK$' "$inittab" &&
-		grep -q '^shd2:06:wait:/bin/umount -a -r$' "$inittab" &&
-		grep -q '^reb0:6:wait:/sbin/reboot$' "$inittab" ||
-		{ echo "post_build.sh: inittab has no rcK/umount/reboot entries for the kexec hook" >&2; exit 1; }
-	sed -i -e '/^shd0:06:wait:\/etc\/init.d\/rcK$/a\
+grep -q '^shd0:06:wait:/etc/init.d/rcK$' "$inittab" &&
+	grep -q '^shd1:06:wait:/sbin/swapoff -a$' "$inittab" &&
+	grep -q '^shd2:06:wait:/bin/umount -a -r$' "$inittab" &&
+	grep -q '^reb0:6:wait:/sbin/reboot$' "$inittab" ||
+	{ echo "post_build.sh: inittab has no rcK/swapoff/umount/reboot entries for the kexec hook" >&2; exit 1; }
+sed -i -e '/^kx[le]:/d' "$inittab"
+sed -i -e '/^shd0:06:wait:\/etc\/init.d\/rcK$/a\
 kxl:6:wait:/sbin/kexec-reboot load' \
-		-e '/^reb0:6:wait:\/sbin\/reboot$/i\
+	-e '/^shd1:06:wait:\/sbin\/swapoff -a$/a\
 kxe:6:wait:/sbin/kexec-reboot exec' "$inittab"
-fi
+order=$(grep -E '^(shd0|kxl|shd1|kxe|shd2|reb0):' "$inittab" | cut -d: -f1 | tr '\n' ' ')
+[ "$order" = "shd0 kxl shd1 kxe shd2 reb0 " ] ||
+	{ echo "post_build.sh: kexec hook out of order in inittab: $order" >&2; exit 1; }
 chmod 755 "${TARGET_DIR}/sbin/kexec-reboot" "${TARGET_DIR}/etc/init.d/S95kexec-status"
 
 
