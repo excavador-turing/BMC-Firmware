@@ -116,6 +116,26 @@ or newer, and the new bmcd needs the new scripts.
 
 ### Fixed
 
+- **The kexec reboot's exec step runs before `umount -a -r`, where it can log**
+  (Refs #179, #180). On a v2.5 board with v2.58.0-rc.6, `load` logged its lines
+  at runlevel 6 and then no `exec:` line followed, not even "mounted /proc and
+  /sys again" or "nothing to start". So either the step never ran, or every way
+  of writing failed after `umount -a -r`, and the log could not tell which. The
+  inittab order is now `rcK`, `kexec-reboot load`, `swapoff -a`,
+  `kexec-reboot exec`, `umount -a -r`, ..., `reboot`. `post_build.sh` fails the
+  build when the anchors are missing or the hook ends up in another order. With
+  every filesystem still mounted, `exec` writes `exec: start (RUNLEVEL=6)`
+  first, which proves it ran, and logs each early return as before. With a
+  kernel loaded it logs `exec: starting kexec -e after sync and umount -a -r`,
+  then syncs, runs `umount -a -r` itself, mounts `/proc` and `/sys` again, and
+  starts `kexec -e`. From the umount on, lines go to `/dev/kmsg` and the
+  console only. If `kexec -e` returns, a best-effort remount of `/mnt/overlay`
+  records `exec: kexec -e returned (exit N)`, and the inittab's own umount and
+  reboot follow. `status` now tells the two failures apart: `boot: previous
+  kexec -e did not reach the new kernel (exec returned or the new kernel died;
+  ...)` when the marker is the last line, and `boot: previous kexec -e failed
+  and returned` when the return was recorded. The kexec reboot is Joerg
+  Jungermann's ([@j0ju](https://github.com/j0ju)) work.
 - **The kexec reboot's exec step ran without /proc and /sys, so a reboot was
   never a kexec** (Refs #179). On a v2.5 board with v2.58.0-rc.5, `load`
   logged `kexec -l ... exit 0` and `kexec_loaded=1`, but no `exec:` line
@@ -342,7 +362,10 @@ for each of these, so a suite that cannot say no fails.
   reaches `kexec -e`, every early return of `exec`, and the three `status`
   verdicts, once per boot. Also `/proc` and `/sys` missing in `exec` and
   mounted again before anything else, a mount that fails, and the
-  "loaded but no trace of exec" verdict.
+  "loaded but no trace of exec" verdict. Exec now runs before the umount:
+  the order sync, `umount -a -r`, `/proc` and `/sys` again, `kexec -e`, the
+  kmsg-only lines after the umount, the best-effort line after a returned
+  `kexec -e`, and the "failed and returned" verdict.
 
 ## [v2.57.0] — 2026-11-25
 

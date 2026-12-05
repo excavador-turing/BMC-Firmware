@@ -50,6 +50,17 @@ case "$1 $2" in
 "-t sysfs") mkdir -p "$4/kernel" ;;
 esac
 STUB
+# umount -a -r: records; like BusyBox on the board it takes /proc and /sys
+# away (STUB_UMOUNT_KEEP=sys keeps /sys, =all keeps both)
+cat > "$bin/umount" <<'STUB'
+#!/bin/sh
+echo "umount $*" >> "$STUB_TRACE"
+case "${STUB_UMOUNT_KEEP:-}" in
+all) ;;
+sys) rm -f "$STUB_PROC/mounts" ;;
+*) rm -f "$STUB_PROC/mounts"; rm -rf "$STUB_SYS/kernel" ;;
+esac
+STUB
 cat > "$bin/sync" <<'STUB'
 #!/bin/sh
 echo "sync" >> "$STUB_TRACE"
@@ -99,6 +110,7 @@ chmod +x "$bin"/*
 # run CMD with a fresh trace; the environment is a normal boot of rootfs
 run() {
 	: > "$work/trace"
+	: > "$work/proc/mounts"; mkdir -p "$work/sys/kernel"
 	PATH="$bin:$PATH" \
 	STUB_TRACE="$work/trace" \
 	BMC_KEXEC_FDT="$work/fdt" \
@@ -119,6 +131,9 @@ run() {
 	BMC_KEXEC_PROC="$work/proc" \
 	BMC_KEXEC_SYS="$work/sys" \
 	SYNC_BIN="$bin/sync" \
+	UMOUNT_BIN="$bin/umount" \
+	STUB_PROC="$work/proc" \
+	STUB_SYS="$work/sys" \
 	RUNLEVEL="${RUNLEVEL:-6}" \
 	sh "$SCRIPT" "$@" > "$work/out" 2>&1
 }
@@ -237,31 +252,38 @@ fi
 [ ! -e "$log.new" ] && ok "no temporary file left" || bad "$log.new left"
 
 normal_boot
-rm -f "$log"; echo 1 > "$work/loaded"
+rm -f "$log"; : > "$work/kmsg"; echo 1 > "$work/loaded"
 run exec
-seq=$(grep -E '^(mount|sync|kexec)' "$work/trace" | tr '\n' '|')
-want="mount -o remount,rw $work/overlay|sync|mount -o remount,ro $work/overlay|sync|kexec -e|"
-case "$seq" in
-"$want"*) ok "the marker: remount rw, append, sync, remount ro, then kexec -e" ;;
-*) bad "exec order: $seq" ;;
-esac
-if has 'exec: starting kexec -e$' && has 'exec: kexec -e returned \(exit 3\), normal reboot$' \
-	&& [ "$(grep -c 'exec: ' "$log")" = 2 ]; then
-	ok "\"exec: starting kexec -e\", and a kexec -e that returns, are in the log"
+seq=$(grep -E '^(mount|umount|sync|kexec)' "$work/trace" | tr '\n' '|')
+want="sync|umount -a -r|mount -t proc proc $work/proc|mount -t sysfs sysfs $work/sys|kexec -e|"
+want="${want}mount -o remount,rw $work/overlay|sync|mount -o remount,ro $work/overlay|"
+[ "$seq" = "$want" ] && ok "sync, umount -a -r, /proc and /sys again, kexec -e; a remount only after it returned" \
+	|| bad "exec order: $seq"
+if [ "$(grep -c ' exec: ' "$log")" = 3 ] && sed -n 1p "$log" | grep -q 'exec: start (RUNLEVEL=6)$' \
+	&& sed -n 2p "$log" | grep -q 'exec: starting kexec -e after sync and umount -a -r$' \
+	&& sed -n 3p "$log" | grep -q 'exec: kexec -e returned (exit 3), normal reboot$'; then
+	ok "the log: exec: start, the marker before the umount, and the kexec -e that returned"
 else
 	bad "exec log: $(cat "$log")"
+fi
+if grep -q "kexec-reboot: exec: mounted $work/proc and $work/sys again" "$work/kmsg" \
+	&& grep -q "mounted $work/proc and $work/sys again" "$work/out" && ! has 'again after umount'; then
+	ok "after the umount: kmsg and stdout only, not the log"
+else
+	bad "kmsg-only: $(cat "$work/kmsg" "$log")"
 fi
 rm -f "$log"; : > "$work/kmsg"
 STUB_MOUNT_FAIL=1 run exec
 if grep -q '^kexec -e' "$work/trace" && grep -q "cannot remount $work/overlay read-write" "$work/kmsg" \
-	&& [ ! -e "$log" ]; then
-	ok "a remount that fails only logs to kmsg; kexec -e still runs"
+	&& [ "$(wc -l < "$log" | tr -d ' ')" = 2 ] && tail -n 1 "$log" | grep -q 'exec: starting kexec -e'; then
+	ok "the line after a returned kexec -e is best effort: a failed remount only logs to kmsg"
 else
-	bad "remount failure: $(cat "$work/trace" "$work/kmsg")"
+	bad "remount failure: $(cat "$work/trace" "$work/kmsg" "$log")"
 fi
 rm -f "$log"; echo 0 > "$work/loaded"
 run exec
-has 'exec: kexec_loaded=0, nothing to start, normal reboot$' && ok "exec logs kexec_loaded != 1" \
+has 'exec: kexec_loaded=0, nothing to start, normal reboot$' && has 'exec: start \(RUNLEVEL=6\)$' \
+	&& ! grep -q '^umount' "$work/trace" && ok "exec logs its start and kexec_loaded != 1, and leaves the umount to inittab" \
 	|| bad "no early return logged: $(cat "$log" 2>&1)"
 echo 1 > "$work/loaded"; touch "$work/nokexec"
 run exec
@@ -280,12 +302,16 @@ else
 fi
 marker() {
 	printf '%s\n' '2026-12-05T10:00:00Z up=99.00 load: done in 2.00 s, kexec_loaded=1' \
-		'2026-12-05T10:00:01Z up=100.00 exec: starting kexec -e' > "$log"
+		'2026-12-05T10:00:01Z up=100.00 exec: starting kexec -e after sync and umount -a -r' > "$log"
 }
 marker
 run status
-has 'boot: previous kexec did not reach the new kernel or it died \(this boot came through U-Boot\)' \
-	&& ok "marker last, no /chosen/bmc-kexec: the kexec died" || bad "died: $(cat "$log")"
+has 'boot: previous kexec -e did not reach the new kernel \(exec returned or the new kernel died; this boot came through U-Boot\)$' \
+	&& ok "marker last, no /chosen/bmc-kexec: kexec -e did not reach the new kernel" || bad "died: $(cat "$log")"
+marker; echo '2026-12-05T10:00:02Z up=100.50 exec: kexec -e returned (exit 255), normal reboot' >> "$log"
+run status
+has 'boot: previous kexec -e failed and returned$' && ok "kexec -e returned last: it failed and returned" \
+	|| bad "returned: $(cat "$log")"
 marker
 printf '1733392801\000' > "$work/chosen/bmc-kexec"
 run status
@@ -321,36 +347,24 @@ run status
 has 'boot: normal U-Boot boot$' && ok "a later load that refused: normal U-Boot boot" \
 	|| bad "refused load judged as: $(tail -n 1 "$log")"
 
-echo "6. exec mounts /proc and /sys again after umount -a -r"
+echo "6. exec mounts /proc and /sys again after its own umount -a -r"
 normal_boot
-rm -f "$log" "$work/proc/mounts"; rm -rf "$work/sys/kernel"; echo 1 > "$work/loaded"
-run exec
-if grep -q "^mount -t proc proc $work/proc\$" "$work/trace" && grep -q "^mount -t sysfs sysfs $work/sys\$" "$work/trace" \
-	&& has "exec: mounted $work/proc and $work/sys again after umount -a -r$" && has 'exec: starting kexec -e$'; then
-	ok "both gone: mounted again, logged, then kexec -e"
-else
-	bad "proc+sys: $(cat "$work/trace" "$log" 2>&1)"
-fi
-first=$(grep '^mount' "$work/trace" | head -n 2 | tr '\n' '|')
-[ "$first" = "mount -t proc proc $work/proc|mount -t sysfs sysfs $work/sys|" ] \
-	&& ok "proc and sys before the first remount for the log" || bad "order: $first"
-rm -f "$log" "$work/proc/mounts"
-run exec
-has "exec: mounted $work/proc again after umount -a -r$" && ! grep -q 'sysfs' "$work/trace" \
-	&& ok "only /proc gone: only /proc mounted" || bad "proc only: $(cat "$work/trace" "$log")"
+echo 1 > "$work/loaded"
 rm -f "$log"
-run exec
+STUB_UMOUNT_KEEP=sys run exec
+grep -q "mounted $work/proc again after umount -a -r" "$work/out" && ! grep -q 'sysfs' "$work/trace" \
+	&& ok "only /proc gone: only /proc mounted" || bad "proc only: $(cat "$work/trace" "$work/out")"
+STUB_UMOUNT_KEEP=all run exec
 grep -q -- '-t proc\|-t sysfs' "$work/trace" && bad "mounted though both were there: $(cat "$work/trace")" \
 	|| ok "both there: nothing mounted"
-rm -f "$log" "$work/proc/mounts"; rm -rf "$work/sys/kernel"; : > "$work/kmsg"
+: > "$work/kmsg"
 STUB_MOUNT_FAIL=1 run exec
 if grep -q "exec: cannot mount $work/proc and $work/sys again" "$work/kmsg" \
 	&& grep -q '^kexec -e' "$work/trace"; then
-	ok "a mount that fails only logs; exec goes on"
+	ok "a mount that fails only logs; kexec -e still runs"
 else
 	bad "mount failure: $(cat "$work/kmsg" "$work/out")"
 fi
-: > "$work/proc/mounts"; mkdir -p "$work/sys/kernel"
 
 echo
 echo "passed $PASS, failed $FAIL"
