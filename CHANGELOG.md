@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.58.0] — 2026-12-06
+
 **Update safety.** Five reports against the update path: an interrupted
 staging could promote an image the gate should reject, two installs could race,
 `firmware_install` offered `force=1` and then refused it, a power cut left a
@@ -39,40 +41,44 @@ or newer, and the new bmcd needs the new scripts.
   board.** Ported from Joerg Jungermann ([@j0ju](https://github.com/j0ju))'s
   kexec reboot in
   [j0ju/sbc-fw-alchemy](https://github.com/j0ju/sbc-fw-alchemy/blob/4ded58b4c4cea8c954555a833c151960faf19000/docs/TuringPi2-Alpine/BMC-KExec.md),
-  which he tested on v2.4 and v2.5.1 boards. `/sbin/kexec-reboot` loads the
-  kernel and device tree of the running FIT (with `regulator-boot-on` on every
-  node rail that is on) after `rcK`, and starts them after `umount -a -r`,
-  runlevel 6 only. It falls back to a normal reset when `/run/nokexec` exists,
-  when `nextboot` is armed or unreadable (a staged update must boot through
-  U-Boot), on a safe-mode or postupdate boot, off any root but `rootfs`, and
-  on any error. A kexec boot has `/proc/device-tree/chosen/bmc-kexec`. Also
-  from him: the RTL8201F reset is held released by a gpio-hog instead of the
-  PHY's `reset-gpios` (else "EMAC reset timeout" after a kexec), and the
-  realtek-smi command lock is a mutex ("scheduling while atomic" under GPIO
-  traffic). Adds kexec-tools, dtc programs and dumpimage to the image.
-  **Not yet tested on a board built from this tree.**
-- **The kexec reboot leaves a log that survives the reboot.** On a v2.5 board
-  with v2.58.0-rc.4, `kexec-reboot check` said "a reboot now is a kexec", yet a
-  plain `reboot` came back through U-Boot (no `/chosen/bmc-kexec`), and
-  `kexec-reboot load` run by hand succeeded. The hook logged only to the serial
-  console, so nothing said whether the load failed at runlevel 6, the exec was
-  never reached or returned, or the new kernel started and died. `load`, `exec`
-  and the new `status` now append to `/mnt/overlay/kexec-reboot.log` (beside
-  `postupdate.log`, the last 300 lines kept), one line each with the UTC time,
-  the uptime, the step and the message, and copy each line to `/dev/kmsg`.
-  `load` logs the runlevel, why a kexec is or is not allowed, every tool with
-  its exit status (`fw_printenv`, `dumpimage`, `dtc`, and `kexec -l` with its
-  error output), the time it took and `kexec_loaded`. `exec` logs each reason
-  it returns early and, although `umount -a -r` has run, writes
-  "exec: starting kexec -e" right before `kexec -e` by remounting
-  `/mnt/overlay` read-write, appending, syncing and remounting it read-only; a
-  failure there only goes to `/dev/kmsg` and never holds up the reboot. A new
-  `S95kexec-status` runs `kexec-reboot status` once per boot and adds one
-  verdict: `boot: kexec boot OK` (with the `bmc-kexec` value), `boot: normal
-  U-Boot boot`, or, when the marker is the log's last line and this boot has no
-  `/chosen/bmc-kexec`, `boot: previous kexec did not reach the new kernel or it
-  died (this boot came through U-Boot)`. The kexec work itself is Joerg
-  Jungermann's ([@j0ju](https://github.com/j0ju)), credited above.
+  which he tested on v2.4 and v2.5.1 boards; its device tree work is his.
+  `/sbin/kexec-reboot` loads the kernel and device tree of the running FIT
+  (with `regulator-boot-on` on every node rail that is on) after `rcK`, and
+  starts them at runlevel 6 only. It
+  falls back to a normal reset when `/run/nokexec` exists, when `nextboot` is
+  armed or unreadable (a staged update must boot through U-Boot), on a
+  safe-mode or postupdate boot, off any root but `rootfs`, and on any error. A
+  kexec boot has `/proc/device-tree/chosen/bmc-kexec`. Also from him: the
+  RTL8201F reset is held released by a gpio-hog instead of the PHY's
+  `reset-gpios` (else "EMAC reset timeout" after a kexec), and the realtek-smi
+  command lock is a mutex ("scheduling while atomic" under GPIO traffic). Adds
+  kexec-tools, dtc programs and dumpimage to the image.
+
+  The exec step runs after `swapoff -a` and before the inittab's
+  `umount -a -r`, and runs that umount itself just before `kexec -e`: BusyBox
+  `umount -a -r` unmounts every filesystem that is not busy, `/proc` and `/sys`
+  among them, so the step mounts both again for `kexec -e`.
+
+  Each reboot leaves a log that survives it, `/mnt/overlay/kexec-reboot.log`
+  (the last 300 lines), with a copy of each line on `/dev/kmsg`: the runlevel,
+  why a kexec is or is not allowed, every tool with its exit status, and
+  `exec: starting kexec -e after sync and umount -a -r` as the last line
+  before the kexec. At boot `S95kexec-status` adds one verdict: `boot: kexec
+  boot OK`, `boot: normal U-Boot boot`, or which step failed (the kexec did not
+  reach the new kernel, `kexec -e` returned, or the exec step left no trace).
+  `kexec-reboot status` prints it, `kexec-reboot check` says whether a reboot
+  now would be a kexec.
+
+  Tested with v2.58.0-rc.7 on two v2.5 boards (2026-12-06), a U-Boot reboot
+  and a kexec reboot each: `/chosen/bmc-kexec` and the `memreserve@47fb9000`
+  node are there, PSCI brings the second CPU back, the verdict is `kexec boot
+  OK`, the nodes keep their power (their uptimes run on), bmcd adopts the live
+  power state, and there is no "EMAC reset timeout" or "scheduling while
+  atomic". The network is cut for 14–15 s instead of 24–28 s: the new kernel
+  starts about 2 s after `kexec -e`, and most of the rest is the rtl8365mb
+  probe, which still resets the switch (its ports are up at about 9.5 s).
+  **Not tested on a v2.4 board**, where the kexec matters most (the node rails
+  hang on PD4–PD7); ours is out of service.
 - **A node in mass-storage mode gets a stable `/dev/disk/by-tpi/nodeN` link**
   ([#145](https://github.com/excavador-turing/BMC-Firmware/pull/145), landed as
   [#148](https://github.com/excavador-turing/BMC-Firmware/pull/148), Refs #140).
@@ -116,40 +122,6 @@ or newer, and the new bmcd needs the new scripts.
 
 ### Fixed
 
-- **The kexec reboot's exec step runs before `umount -a -r`, where it can log**
-  (Refs #179, #180). On a v2.5 board with v2.58.0-rc.6, `load` logged its lines
-  at runlevel 6 and then no `exec:` line followed, not even "mounted /proc and
-  /sys again" or "nothing to start". So either the step never ran, or every way
-  of writing failed after `umount -a -r`, and the log could not tell which. The
-  inittab order is now `rcK`, `kexec-reboot load`, `swapoff -a`,
-  `kexec-reboot exec`, `umount -a -r`, ..., `reboot`. `post_build.sh` fails the
-  build when the anchors are missing or the hook ends up in another order. With
-  every filesystem still mounted, `exec` writes `exec: start (RUNLEVEL=6)`
-  first, which proves it ran, and logs each early return as before. With a
-  kernel loaded it logs `exec: starting kexec -e after sync and umount -a -r`,
-  then syncs, runs `umount -a -r` itself, mounts `/proc` and `/sys` again, and
-  starts `kexec -e`. From the umount on, lines go to `/dev/kmsg` and the
-  console only. If `kexec -e` returns, a best-effort remount of `/mnt/overlay`
-  records `exec: kexec -e returned (exit N)`, and the inittab's own umount and
-  reboot follow. `status` now tells the two failures apart: `boot: previous
-  kexec -e did not reach the new kernel (exec returned or the new kernel died;
-  ...)` when the marker is the last line, and `boot: previous kexec -e failed
-  and returned` when the return was recorded. The kexec reboot is Joerg
-  Jungermann's ([@j0ju](https://github.com/j0ju)) work.
-- **The kexec reboot's exec step ran without /proc and /sys, so a reboot was
-  never a kexec** (Refs #179). On a v2.5 board with v2.58.0-rc.5, `load`
-  logged `kexec -l ... exit 0` and `kexec_loaded=1`, but no `exec:` line
-  followed, and the board reset through U-Boot. BusyBox `umount -a -r`, which
-  runs just before the exec step, unmounts every filesystem that is not busy,
-  `/proc` and `/sys` among them. `/sys/kernel/kexec_loaded` was then
-  unreadable (also for `kexec -e`), and BusyBox `mount` could not remount
-  `/mnt/overlay` without `/proc/mounts`, so the log line reached nothing but
-  `/dev/kmsg`. `exec` now mounts `/proc` and `/sys` again first and logs
-  `exec: mounted /proc and /sys again after umount -a -r`; a mount that fails
-  is logged and the reboot goes on. `status` has a fourth verdict, `boot: kexec
-  was loaded but the exec step left no trace (this boot came through U-Boot)`,
-  for a log that ends in a load that loaded a kernel. The kexec reboot is Joerg
-  Jungermann's ([@j0ju](https://github.com/j0ju)) work.
 - **A node in mass-storage mode got no `/dev/disk/by-tpi/nodeN` link on a v2.4
   board** (Refs #145, #148, #225). Measured on our own v2.4 board with firmware
   v2.58.0-rc.2: `tpi advanced msd -n 1` on a Raspberry Pi CM4 attached the disk
@@ -355,17 +327,12 @@ for each of these, so a suite that cannot say no fails.
   ([#142](https://github.com/excavador-turing/BMC-Firmware/pull/142), by Daniel
   Steinhauf, [@danste22](https://github.com/danste22)). The three changes above
   each add a check to it.
-- `tests/kexec-reboot.sh` checks the persistent log: the line format, the
-  copy on `/dev/kmsg`, each tool's exit status, the 300-line cap (as a
-  smaller cap), that `check` writes nothing, the order remount read-write,
-  append, sync, remount read-only, `kexec -e`, a failed remount that still
-  reaches `kexec -e`, every early return of `exec`, and the three `status`
-  verdicts, once per boot. Also `/proc` and `/sys` missing in `exec` and
-  mounted again before anything else, a mount that fails, and the
-  "loaded but no trace of exec" verdict. Exec now runs before the umount:
-  the order sync, `umount -a -r`, `/proc` and `/sys` again, `kexec -e`, the
-  kmsg-only lines after the umount, the best-effort line after a returned
-  `kexec -e`, and the "failed and returned" verdict.
+- `tests/kexec-reboot.sh` checks the kexec reboot's decisions with stubs for
+  kexec, fw_printenv, mount, umount and the device tree tools: every refusal
+  ends in a normal reboot, `exec` starts only what was loaded, in the order
+  sync, `umount -a -r`, `/proc` and `/sys` again, `kexec -e`; the log's lines,
+  its cap and every `status` verdict. It runs in CI under dash and busybox
+  ash.
 
 ## [v2.57.0] — 2026-11-25
 
@@ -2476,7 +2443,8 @@ it comes back.
   drives the fan from it instead of a fixed persisted speed.
 - `SHA256SUMS` published per release and verified on download.
 
-[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.11.0...hive
+[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.58.0...hive
+[v2.58.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.58.0
 [v2.11.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.11.0
 [v2.10.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.10.0
 [v2.9.2]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.9.2
