@@ -13,6 +13,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `S00dsa` no longer prints `Usage: /etc/init.d/S00dsa {start}` when `rcK`
+  calls it with `stop` at shutdown. `stop`, and any argument other than
+  `start`, is now a quiet no-op that exits 0; `start` is unchanged.
+
+### Changed
+
+- The first line of `/etc/fw_env.config` is a comment that describes the
+  columns, where it was a bare ` volume`, a leftover header from 2023. A
+  cleanup only: libubootenv already tolerated the line (staged updates work),
+  and the data line is byte-identical.
+
+### Documented
+
+- `touch /run/nokexec && reboot` gives one normal reboot through U-Boot: on a
+  v2.4 board the nodes are power-cycled, and U-Boot can pick up an SD card (an
+  installer or a fresh image).
+- A kexec reboot runs only when the BMC booted normally from the NAND `rootfs`
+  volume; from an SD card a reboot always goes through U-Boot.
+- Recovery: boot the NAND system by hand from an SD card's U-Boot with
+  `ubi part ubi`, never `ubi part spi-nand0`, which attaches UBI to the whole
+  chip and overwrites U-Boot and SPL in the `boot` area. Running the SD-card
+  installer again (`install.txt`) is the way out.
+
+### Tested
+
+- The kexec reboot keeps node power on a Turing Pi v2.4 board booted from NAND,
+  confirmed by Joerg Jungermann ([@j0ju](https://github.com/j0ju)) on
+  2026-12-06. The control run, with `/run/nokexec` set, cut the nodes' power
+  immediately, before the U-Boot banner, as expected.
+
 ## [v2.58.0] — 2026-12-06
 
 **Update safety.** Five reports against the update path: an interrupted

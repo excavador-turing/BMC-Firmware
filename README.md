@@ -212,6 +212,29 @@ ran before, and the next normal boot discards the notes it finds
 After it, the tentative boot finds everything the gate reads, and a tentative
 boot that finds a note missing is **rejected**, not waved through.
 
+### Reboots
+
+A reboot of the BMC is normally a kexec: the next kernel starts without a reset,
+so the compute modules keep their power (on a v2.4 board the reset itself would
+switch them off). `/sbin/kexec-reboot` does this and logs to
+`/mnt/overlay/kexec-reboot.log`; `kexec-reboot check` says whether a reboot now
+would be a kexec.
+
+A kexec runs only when the BMC booted normally from the `rootfs` volume in the
+NAND. A BMC that booted from an SD card always reboots through U-Boot, as does
+one with a staged update, which only U-Boot can boot.
+
+To get one normal reboot through U-Boot instead, for example so that U-Boot can
+pick up an SD card (an installer, or a fresh image):
+
+```sh
+touch /run/nokexec && reboot
+```
+
+The flag is in `/run`, so it covers that one reboot only. The reboot is a real
+reset: on a v2.4 board the board power-cycles the compute modules, and U-Boot
+runs and can boot from the SD card.
+
 ### When the board is genuinely stuck
 
 A tentative image that *hangs* before reaching `S99postupdate` is not covered
@@ -222,6 +245,14 @@ not.
 
 Failing that, write a released `-sdcard-*.img` to an SD card, insert it,
 power-cycle to let it reinstall, then remove the card and power-cycle again.
+
+**Booting the NAND system by hand from an SD card's U-Boot:** attach UBI to the
+`ubi` partition, `ubi part ubi`, and never to `spi-nand0`. `ubi part spi-nand0`
+attaches UBI to the whole chip, including the 1 MiB `boot` area that holds
+U-Boot and SPL. UBI then claims those blocks and overwrites them, and the board
+no longer boots from the NAND. The way out is to run the SD-card installer again
+(the card with `install.txt` on its first partition): it rewrites `boot` and
+lays out `ubi`.
 
 The Turing Pi is a compact AI & edge computing cluster purposed to run cloud
 stacks and AI inference at the edge. Find out more on our

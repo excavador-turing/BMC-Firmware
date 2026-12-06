@@ -165,7 +165,7 @@ case "$1" in
         migrate_overlay_interfaces_to_v2_1
         ;;
     *)
-        echo "Usage: $0 {start}"
-        exit 1
+        # rcK calls every script with `stop` at shutdown; there is nothing to
+        # undo, so that (and anything else) is a quiet no-op.
         ;;
 esac
