@@ -13,7 +13,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [v2.58.1] — 2026-12-06
+## [v2.59.0] — 2026-12-06
+
+Pins **bmcd 2.52.0** (v2.58.0 had 2.51.3); tpi 2.1.0 and BMC-UI 4.9.1 are
+unchanged. A minor release, not a patch: the web API and UI no longer accept
+TLS 1.2.
+
+### Changed
+
+- **The web API and UI accept TLS 1.3 only** (bmcd 2.52.0, by Daniel Steinhauf
+  ([@danste22](https://github.com/danste22)),
+  [bmcd#102](https://github.com/excavador-turing/bmcd/pull/102)). A client
+  pinned to TLS 1.2 can no longer connect: that includes OpenSSL older than
+  1.1.1, and Windows PowerShell 5.1 `Invoke-WebRequest` on Windows 10, whose
+  Schannel has no TLS 1.3. There is no setting to turn TLS 1.2 back on; the way
+  back is an older firmware.
+- **OpenSSL is built without the weak protocols, and sshd's algorithms are
+  pinned** (Daniel Steinhauf, #167). SSLv3, the weak ciphers and digests (RC2,
+  RC4, DES, MD2, MD4, MDC2, IDEA, SEED, Whirlpool, Blowfish, CAST), compression
+  and the engine loaders are off, and the legacy provider is removed from the
+  image. sshd offers only curve25519 and post-quantum hybrid key exchange,
+  ChaCha20-Poly1305 and AES-GCM ciphers, SHA-2 ETM MACs, and an ed25519 or RSA
+  host key. User keys are still accepted as ed25519, RSA-SHA2, ECDSA P-256,
+  FIDO/YubiKey (`sk-`) and their certificate forms, so an update does not lock
+  those logins out.
+- The first line of `/etc/fw_env.config` is a comment that describes the
+  columns, where it was a bare ` volume`, a leftover header from 2023. A
+  cleanup only: libubootenv already tolerated the line (staged updates work),
+  and the data line is byte-identical.
 
 ### Fixed
 
@@ -26,13 +53,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `S00dsa` no longer prints `Usage: /etc/init.d/S00dsa {start}` when `rcK`
   calls it with `stop` at shutdown. `stop`, and any argument other than
   `start`, is now a quiet no-op that exits 0; `start` is unchanged.
-
-### Changed
-
-- The first line of `/etc/fw_env.config` is a comment that describes the
-  columns, where it was a bare ` volume`, a leftover header from 2023. A
-  cleanup only: libubootenv already tolerated the line (staged updates work),
-  and the data line is byte-identical.
 
 ### Documented
 
@@ -2483,8 +2503,8 @@ it comes back.
   drives the fan from it instead of a fixed persisted speed.
 - `SHA256SUMS` published per release and verified on download.
 
-[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.58.1...hive
-[v2.58.1]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.58.1
+[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.59.0...hive
+[v2.59.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.59.0
 [v2.58.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.58.0
 [v2.11.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.11.0
 [v2.10.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.10.0
