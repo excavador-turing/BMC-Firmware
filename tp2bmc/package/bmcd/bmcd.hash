@@ -316,5 +316,6 @@ sha256  f4c3de2ea94ff5662ef810728905a21d53b36198bd662933ee8bbff6bface754  bmcd-1
 # 2.52.0 (189c4163, tag v2.52.0), from 2.51.3. The web API accepts TLS 1.3
 # only (bmcd#102, by @danste22).
 #
-# Placeholder until CI's own container reports the got line.
-sha256  0000000000000000000000000000000000000000000000000000000000000000  bmcd-189c4163da30c96fbd974128c6d79c96e339d883-cargo2.tar.gz
+# Measured 2026-12-06: the PR build in CI's own container (run 47689039356),
+# against a placeholder line, reported got 0e107913; this is that value.
+sha256  0e1079132157d3c3085dc90020464a42ebc57735dec818126de276974410f75f  bmcd-189c4163da30c96fbd974128c6d79c96e339d883-cargo2.tar.gz
