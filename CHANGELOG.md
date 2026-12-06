@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.58.1] — 2026-12-06
+
 ### Fixed
 
 - A first boot from an SD card creates the overlay partition again. The overlay
@@ -2481,7 +2483,8 @@ it comes back.
   drives the fan from it instead of a fixed persisted speed.
 - `SHA256SUMS` published per release and verified on download.
 
-[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.58.0...hive
+[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.58.1...hive
+[v2.58.1]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.58.1
 [v2.58.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.58.0
 [v2.11.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.11.0
 [v2.10.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.10.0
