@@ -15,6 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A first boot from an SD card creates the overlay partition again. The overlay
+  setup called `sgdisk`, which the image never shipped (gptfdisk needs C++), so
+  the board came up without an overlay and the web UI could not save settings.
+  It now appends the partition with util-linux `sfdisk` on GPT, named `overlay`
+  as before. Thanks to Daniel Steinhauf (@danste22, #165); hit on hardware by
+  Joerg Jungermann (@j0ju).
 - `S00dsa` no longer prints `Usage: /etc/init.d/S00dsa {start}` when `rcK`
   calls it with `stop` at shutdown. `stop`, and any argument other than
   `start`, is now a quiet no-op that exits 0; `start` is unchanged.
