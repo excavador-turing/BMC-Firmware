@@ -1,5 +1,5 @@
 #!/bin/sh
-# Hardware validation — excavador hive line (default kernel 6.18.63; any 6.18.y passes A1)
+# Hardware validation — excavador hive line (default kernel 6.18.67; any 6.18.y passes A1)
 # Not installed in the image. Copy to the BMC for one run, then delete it:
 #   hw-validate.sh --mac aa:bb:cc:dd:ee:ff | tee /tmp/hw-validate.log
 #   EXPECTED_BOARD_MAC=… hw-validate.sh
@@ -39,7 +39,7 @@ mac_oui_prefix() {
 	printf '%s' "$1" | awk -F: '{ if (NF >= 3) print $1":"$2":"$3; }'
 }
 
-EXPECTED_KERNEL=${EXPECTED_KERNEL:-6.18.63}
+EXPECTED_KERNEL=${EXPECTED_KERNEL:-6.18.67}
 EXPECTED_BOARD_MAC=${EXPECTED_BOARD_MAC:-}
 VALIDATE_MODE=${HW_VALIDATE_MODE:-}
 

@@ -18,10 +18,10 @@ set -eo pipefail
 # 2025.02.x is the current long-term-support series (Buildroot maintains one
 # LTS a year for ~12 months past the next release); 2024.05.1 stopped getting
 # fixes in 2024 and its toolchain and package set have been unmaintained
-# since. .17 is the newest point release of the series.
-BUILDROOT_VER="2025.02.17"
-# From the signed https://buildroot.org/downloads/buildroot-2025.02.17.tar.gz.sign
-BUILDROOT_SHA256="622d32d9f277f3c4681f046dda425057db61552db65957c0990d258ecad3b2c1"
+# since. .20 is the newest point release of the series.
+BUILDROOT_VER="2025.02.20"
+# From the signed https://buildroot.org/downloads/buildroot-2025.02.20.tar.gz.sign
+BUILDROOT_SHA256="44904ee44ac6750e06135454ed5cbcb8ea9354e6d5b7e2b2668581bd8b6ba1b6"
 
 # Save current directory
 CWD=$(pwd)
