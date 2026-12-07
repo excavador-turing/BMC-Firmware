@@ -1,0 +1,187 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Steinhauf <daniel@steinhauf.eu>
+Date: Mon, 7 Dec 2026 16:30:00 +0100
+Subject: [PATCH 1/2] serial: 8250_dw: retry ignored LCR writes and keep IER
+ out of the divisor latch
+
+The DesignWare UART ignores LCR writes while USR.BUSY is set. Since
+commit a7b9ce39fbe4 ("serial: 8250_dw: Ensure BUSY is deasserted"),
+dw8250_check_lcr() makes a single dw8250_idle_enter() attempt and gives
+up, and it does not retry at all while in_idle is set. If the write that
+clears DLAB is the one that is lost, offset 0x04 stays DLH: the IER
+writes in dw8250_idle_enter() and dw8250_idle_exit() go into the divisor,
+transmit writes go into DLL, and receive interrupts are never enabled.
+
+On a Turing Pi 2 (Allwinner T113-S3, Linux 6.18.63) the node console
+UARTs, whose RX lines are held low while the attached module is off,
+read LCR 0x80 and 0x05 at offset 0x04 while open, and no data crossed in
+either direction. The console UART on the same driver read LCR 0x13.
+The T113 UART has no CPR, so the 8250 autoconfig probe runs on these
+ports and writes UART_LCR_CONF_MODE_A, which is 0x80.
+
+Restore the bounded retry that dw8250_check_lcr() had before that commit:
+force idle and rewrite LCR, up to 1000 times, with a write of the port's
+access width. Close DLAB before IER is written in dw8250_idle_enter() and
+dw8250_idle_exit(), and leave IER alone if DLAB cannot be closed.
+
+With this change the same ports read LCR 0x13 and IER 0x05, and receive.
+
+Fixes: a7b9ce39fbe4 ("serial: 8250_dw: Ensure BUSY is deasserted")
+Assisted-by: Cursor:claude-opus-5.5
+Assisted-by: Cursor:grok-4.7
+Signed-off-by: Daniel Steinhauf <daniel@steinhauf.eu>
+---
+diff --git a/drivers/tty/serial/8250/8250_dw.c b/drivers/tty/serial/8250/8250_dw.c
+index 7a00083..7af7979 100644
+--- a/drivers/tty/serial/8250/8250_dw.c
++++ b/drivers/tty/serial/8250/8250_dw.c
+@@ -125,6 +125,68 @@ static inline u32 dw8250_modify_msr(struct uart_port *p, unsigned int offset, u3
+ 	return value;
+ }
+ 
++static void dw8250_force_idle(struct uart_port *p)
++{
++	struct uart_8250_port *up = up_to_u8250p(p);
++	u32 lsr;
++
++	serial8250_clear_and_reinit_fifos(up);
++
++	/*
++	 * With PSLVERR_RESP_EN parameter set to 1, the device generates an
++	 * error response when an attempt to read an empty RBR with FIFO
++	 * enabled.
++	 */
++	if (up->fcr & UART_FCR_ENABLE_FIFO) {
++		lsr = p->serial_in(p, UART_LSR);
++		if (!(lsr & UART_LSR_DR))
++			return;
++	}
++
++	(void)p->serial_in(p, UART_RX);
++}
++
++static void dw8250_raw_write_lcr(struct uart_port *p, u32 value)
++{
++	void __iomem *addr = p->membase + (UART_LCR << p->regshift);
++
++#ifdef CONFIG_64BIT
++	if (p->type == PORT_OCTEON) {
++		__raw_writeq(value & 0xff, addr);
++		return;
++	}
++#endif
++	switch (p->iotype) {
++	case UPIO_MEM32:
++		writel(value, addr);
++		break;
++	case UPIO_MEM32BE:
++		iowrite32be(value, addr);
++		break;
++	default:
++		writeb(value, addr);
++		break;
++	}
++}
++
++/*
++ * LCR writes are ignored while BUSY is set. Bypass serial_out(), which would
++ * recurse into dw8250_check_lcr().
++ */
++static void dw8250_write_lcr(struct uart_port *p, u32 value)
++{
++	unsigned int tries = 1000;
++	u32 lcr;
++
++	do {
++		dw8250_raw_write_lcr(p, value);
++		lcr = p->serial_in(p, UART_LCR);
++		if ((value & ~UART_LCR_SPAR) == (lcr & ~UART_LCR_SPAR))
++			return;
++		dw8250_force_idle(p);
++	} while (--tries);
++}
++
+ static void dw8250_idle_exit(struct uart_port *p)
+ {
+ 	struct dw8250_data *d = to_dw8250_data(p->private_data);
+@@ -133,10 +195,15 @@ static void dw8250_idle_exit(struct uart_port *p)
+ 	if (d->uart_16550_compatible)
+ 		return;
+ 
++	/* With DLAB set, the IER offset is DLH */
++	if (serial_port_in(p, UART_LCR) & UART_LCR_DLAB)
++		dw8250_write_lcr(p, up->lcr);
++
+ 	if (up->capabilities & UART_CAP_FIFO)
+ 		serial_port_out(p, UART_FCR, up->fcr);
+ 	serial_port_out(p, UART_MCR, up->mcr);
+-	serial_port_out(p, UART_IER, up->ier);
++	if (!(serial_port_in(p, UART_LCR) & UART_LCR_DLAB))
++		serial_port_out(p, UART_IER, up->ier);
+ 
+ 	/* DMA Rx is restarted by IRQ handler as needed. */
+ 	if (up->dma)
+@@ -167,6 +234,15 @@ static int dw8250_idle_enter(struct uart_port *p)
+ 
+ 	d->in_idle = 1;
+ 
++	/* With DLAB set, the IER offset is DLH */
++	if (serial_port_in(p, UART_LCR) & UART_LCR_DLAB) {
++		dw8250_write_lcr(p, up->lcr);
++		if (serial_port_in(p, UART_LCR) & UART_LCR_DLAB) {
++			d->in_idle = 0;
++			return -EBUSY;
++		}
++	}
++
+ 	/* Prevent triggering interrupt from RBR filling */
+ 	serial_port_out(p, UART_IER, 0);
+ 
+@@ -221,12 +297,12 @@ static void dw8250_set_divisor(struct uart_port *p, unsigned int baud,
+ 	if (ret < 0)
+ 		return;
+ 
+-	serial_port_out(p, UART_LCR, up->lcr | UART_LCR_DLAB);
++	dw8250_write_lcr(p, up->lcr | UART_LCR_DLAB);
+ 	if (!(serial_port_in(p, UART_LCR) & UART_LCR_DLAB))
+ 		goto idle_failed;
+ 
+ 	serial_dl_write(up, quot);
+-	serial_port_out(p, UART_LCR, up->lcr);
++	dw8250_write_lcr(p, up->lcr);
+ 
+ idle_failed:
+ 	dw8250_idle_exit(p);
+@@ -242,7 +318,6 @@ static void dw8250_check_lcr(struct uart_port *p, unsigned int offset, u32 value
+ {
+ 	struct dw8250_data *d = to_dw8250_data(p->private_data);
+ 	u32 lcr;
+-	int ret;
+ 
+ 	if (offset != UART_LCR || d->uart_16550_compatible)
+ 		return;
+@@ -254,22 +329,9 @@ static void dw8250_check_lcr(struct uart_port *p, unsigned int offset, u32 value
+ 		return;
+ 
+ 	if (d->in_idle)
+-		goto write_err;
+-
+-	ret = dw8250_idle_enter(p);
+-	if (ret < 0)
+-		goto write_err;
+-
+-	serial_port_out(p, UART_LCR, value);
+-	dw8250_idle_exit(p);
+-	return;
++		return;
+ 
+-write_err:
+-	/*
+-	 * FIXME: this deadlocks if port->lock is already held
+-	 * dev_err(p->dev, "Couldn't set LCR to %d\n", value);
+-	 */
+-	return;		/* Silences "label at the end of compound statement" */
++	dw8250_write_lcr(p, value);
+ }
+ 
+ /*
