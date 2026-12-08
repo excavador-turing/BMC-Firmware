@@ -13,6 +13,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.59.1] — 2026-12-08
+
+Linux **6.18.67** (was 6.18.63) and Buildroot **2025.02.20** (was 2025.02.17).
+bmcd 2.52.0, tpi 2.1.0 and BMC-UI 4.9.1 are unchanged.
+
+### Fixed
+
+- **Node serial consoles pass data again** (Daniel Steinhauf
+  ([@danste22](https://github.com/danste22)), #187). Since v2.51.0 (Linux
+  6.18.63) a node console could stay silent in both directions: the 6.18
+  DesignWare UART driver lost register writes while the line was busy, so a
+  port whose node was off when bmcd opened it was left in divisor mode, then at
+  9600 instead of 115200. Two kernel patches restore the retry the 6.12 driver
+  had and size the busy wait for the rate the line is actually running at. It
+  affected v2.4 and v2.5 boards alike. Reported by
+  [@UpPingwin](https://github.com/UpPingwin) on v2.5.1 (#178) and confirmed on
+  v2.4 by [@CharlesPerrotMinot](https://github.com/CharlesPerrotMinot).
+
+### Security
+
+- **Linux 6.18.67 and Buildroot 2025.02.20** (Daniel Steinhauf, #188): the
+  newest point release of each series, for their security fixes. Of the
+  packages in this image, Buildroot 2025.02.18 to .20 update glibc, OpenSSL,
+  OpenSSH and libcurl. No kernel change between 6.18.64 and 6.18.67 touches
+  this board's SoC, its UART driver or the switch driver.
+
 ### Documented
 
 - Installing this firmware over stock firmware through the stock web UI skips
@@ -2511,7 +2537,8 @@ it comes back.
   drives the fan from it instead of a fixed persisted speed.
 - `SHA256SUMS` published per release and verified on download.
 
-[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.59.0...hive
+[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.59.1...hive
+[v2.59.1]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.59.1
 [v2.59.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.59.0
 [v2.58.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.58.0
 [v2.11.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.11.0
