@@ -177,9 +177,13 @@ firmware) is meant to work through the stock web interface. Stock
 installers write the new volume and arm `nextboot` but none of the notes this
 gate otherwise requires, so a tentative boot with no staged note is accepted
 when the image it replaces never recorded itself as this firmware
-(`/mnt/overlay/running-image`), and the log says so. The checks that need no
-note still apply, and a board running this firmware that loses its notes
-mid-staging is still rolled back.
+(`/mnt/overlay/running-image`), and the log says so (`no staged note;
+version check skipped`). Without a note that boot cannot compare versions, and
+nothing records which version the rollback volume now holds:
+`/mnt/overlay/rollback-version` stays absent until the first update made through
+this firmware's own installer. The checks that need no note still apply, and a
+board running this firmware that loses its notes mid-staging is still rolled
+back.
 
 To cancel a staged update before rebooting:
 

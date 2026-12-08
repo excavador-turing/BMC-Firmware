@@ -13,6 +13,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documented
+
+- Installing this firmware over stock firmware through the stock web UI skips
+  the version check on its first boot (there is no staged note to compare
+  with), and `/mnt/overlay/rollback-version` is not written until the first
+  update made through this firmware's own installer. Reported by
+  [@CharlesPerrotMinot](https://github.com/CharlesPerrotMinot), #189.
+
 ## [v2.59.0] — 2026-12-06
 
 Pins **bmcd 2.52.0** (v2.58.0 had 2.51.3); tpi 2.1.0 and BMC-UI 4.9.1 are
