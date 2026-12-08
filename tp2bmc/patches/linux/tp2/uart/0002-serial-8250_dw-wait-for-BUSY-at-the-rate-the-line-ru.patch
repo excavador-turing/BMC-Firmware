@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Steinhauf <daniel@steinhauf.eu>
+Date: Mon, 7 Dec 2026 16:30:00 +0100
+Subject: [PATCH 2/2] serial: 8250_dw: wait for BUSY at the rate the line runs
+ at
+
+dw8250_idle_enter() waits one frame time after the transmitter drains
+and between BUSY polls. serial8250_do_set_termios() updates
+port->frame_time to the new rate before it calls set_divisor(). When the
+rate goes up, the wait is sized for the new, shorter frame while the
+receiver is still clocked by the old divisor. A frame in progress keeps
+BUSY set for up to one old frame, dw8250_idle_enter() returns -EBUSY,
+and the new divisor is never written although termios reports it.
+
+A receive line held low starts a new break frame when the port is opened
+and each time loopback is switched off, so on such a line the first rate
+change after open loses this race every time. On a Turing Pi 2, bmcd
+opens the node consoles (initial termios 9600) and sets 115200 at once.
+Every node port whose module was off stayed at divisor 0x9c (9600) with
+termios at 115200. Setting 600 and then 115200 at once left divisor
+0x9c4 (600); with 200 ms between the two, the divisor was 0x0d.
+
+Record the frame time of the divisor last written and wait for the
+longer of the two.
+
+Fixes: a7b9ce39fbe4 ("serial: 8250_dw: Ensure BUSY is deasserted")
+Assisted-by: Cursor:claude-opus-5.5
+Assisted-by: Cursor:grok-4.7
+Signed-off-by: Daniel Steinhauf <daniel@steinhauf.eu>
+---
+diff --git a/drivers/tty/serial/8250/8250_dw.c b/drivers/tty/serial/8250/8250_dw.c
+index 7af7979..640b0e7 100644
+--- a/drivers/tty/serial/8250/8250_dw.c
++++ b/drivers/tty/serial/8250/8250_dw.c
+@@ -94,6 +94,9 @@ struct dw8250_data {
+ 	unsigned int		uart_16550_compatible:1;
+ 	unsigned int		in_idle:1;
+ 
++	/* Frame time at the divisor currently programmed, in ns */
++	unsigned int		hw_frame_time;
++
+ 	u8			no_int_count;
+ };
+ 
+@@ -224,6 +227,7 @@ static int dw8250_idle_enter(struct uart_port *p)
+ 	struct dw8250_data *d = to_dw8250_data(p->private_data);
+ 	unsigned int usr_reg = d->pdata ? d->pdata->usr_reg : DW_UART_USR;
+ 	struct uart_8250_port *up = up_to_u8250p(p);
++	unsigned int frame_time;
+ 	int retries;
+ 	u32 lsr;
+ 
+@@ -232,6 +236,12 @@ static int dw8250_idle_enter(struct uart_port *p)
+ 	if (d->uart_16550_compatible)
+ 		return 0;
+ 
++	/*
++	 * set_termios() updates frame_time before set_divisor(). Until the new
++	 * divisor is written, the line still runs at the old rate.
++	 */
++	frame_time = max(p->frame_time, d->hw_frame_time);
++
+ 	d->in_idle = 1;
+ 
+ 	/* With DLAB set, the IER offset is DLH */
+@@ -259,7 +269,7 @@ static int dw8250_idle_enter(struct uart_port *p)
+ 	 * FIXME: frame_time delay is too long with very low baudrates.
+ 	 */
+ 	serial8250_fifo_wait_for_lsr_thre(up, p->fifosize);
+-	ndelay(p->frame_time);
++	ndelay(frame_time);
+ 
+ 	serial_port_out(p, UART_MCR, up->mcr | UART_MCR_LOOP);
+ 
+@@ -269,7 +279,7 @@ static int dw8250_idle_enter(struct uart_port *p)
+ 		if (!(serial_port_in(p, usr_reg) & DW_UART_USR_BUSY))
+ 			break;
+ 		/* FIXME: frame_time delay is too long with very low baudrates. */
+-		ndelay(p->frame_time);
++		ndelay(frame_time);
+ 	} while (--retries);
+ 
+ 	lsr = serial_lsr_in(up);
+@@ -290,6 +300,7 @@ static int dw8250_idle_enter(struct uart_port *p)
+ static void dw8250_set_divisor(struct uart_port *p, unsigned int baud,
+ 			       unsigned int quot, unsigned int quot_frac)
+ {
++	struct dw8250_data *d = to_dw8250_data(p->private_data);
+ 	struct uart_8250_port *up = up_to_u8250p(p);
+ 	int ret;
+ 
+@@ -303,6 +314,7 @@ static void dw8250_set_divisor(struct uart_port *p, unsigned int baud,
+ 
+ 	serial_dl_write(up, quot);
+ 	dw8250_write_lcr(p, up->lcr);
++	d->hw_frame_time = p->frame_time;
+ 
+ idle_failed:
+ 	dw8250_idle_exit(p);
