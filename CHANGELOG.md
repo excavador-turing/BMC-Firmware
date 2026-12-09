@@ -13,6 +13,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.60.0] — 2026-12-09
+
+Pins **BMC-UI 4.10.0** (v2.59.1 had 4.9.1); bmcd 2.52.0, tpi 2.1.0, Linux
+6.18.67 and Buildroot 2025.02.20 are unchanged. A minor release, not a patch:
+the web interface gains a feature.
+
+### Added
+
+- **Node names beside node numbers in the web interface** (BMC-UI#78). The
+  node picker on Console, Flash Node and USB shows the name you gave each node
+  under Power Control (for example "rk1-ubuntu-node-01") under its number, and
+  the Switch page shows it beside `node1` to `node4`. A node without a name
+  stays "Node N". Suggested by maximede on Discord, with a mock-up.
+
 ## [v2.59.1] — 2026-12-08
 
 Linux **6.18.67** (was 6.18.63) and Buildroot **2025.02.20** (was 2025.02.17).
@@ -2537,7 +2551,8 @@ it comes back.
   drives the fan from it instead of a fixed persisted speed.
 - `SHA256SUMS` published per release and verified on download.
 
-[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.59.1...hive
+[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.60.0...hive
+[v2.60.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.60.0
 [v2.59.1]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.59.1
 [v2.59.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.59.0
 [v2.58.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.58.0

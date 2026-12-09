@@ -433,3 +433,14 @@ sha256  81c8cdd3e73348d059ea1e05d58001ae89d681c38b481946d74611c71a8b6c36  bmc-ui
 # cross-check. dist/LICENSE present, 67 archive entries; the archive is the
 # board build ("ttyNode" is in the built bundle, and so is the LACP switch).
 sha256  65654b4b5aa89d8508b7779aba45a1212f68d4b7e175a63afb4a79df210e5279  bmc-ui-v4.9.1.tar.gz
+#
+# v4.9.1 -> v4.10.0. The node picker on Console, Flash Node and USB shows each
+# node's name under its number, and the Switch page shows it beside node1 to
+# node4 (BMC-UI#78, suggested by maximede on Discord). No change to what the
+# interface asks of bmcd.
+#
+# Measured 2026-12-09: 689098 bytes, downloaded from the release and summed
+# from those bytes, agreeing with the release's own SHA256SUMS as a
+# cross-check. dist/LICENSE present, 68 archive entries; the archive is the
+# board build ("ttyNode" is in the built bundle, no demo adapter).
+sha256  e0b7e89ac85f571cf9213c30acdf447f552bbdf56f20523764c80e45498e11a5  bmc-ui-v4.10.0.tar.gz
