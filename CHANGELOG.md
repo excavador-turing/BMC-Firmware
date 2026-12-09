@@ -21,11 +21,12 @@ the web interface gains a feature.
 
 ### Added
 
-- **Node names beside node numbers in the web interface** (BMC-UI#78). The
-  node picker on Console, Flash Node and USB shows the name you gave each node
-  under Power Control (for example "rk1-ubuntu-node-01") under its number, and
-  the Switch page shows it beside `node1` to `node4`. A node without a name
-  stays "Node N". Suggested by maximede on Discord, with a mock-up.
+- **Node names next to node numbers on Console, Flash Node, USB and Switch**
+  (BMC-UI#78). The node picker on Console, Flash Node and USB shows the name
+  you gave each node under Power Control (for example "rk1-ubuntu-node-01")
+  under its number, and the Switch page shows it beside `node1` to `node4`. A
+  node without a name stays "Node N". Suggested by maximede on Discord, with a
+  mock-up.
 
 ## [v2.59.1] — 2026-12-08
 
