@@ -13,6 +13,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documented
+
+- **Two RJ45 cables to one switch: use an LACP bond, or do not do it
+  (#191, #189).** `br0` bridges `ge0`, `ge1` and the four node ports with
+  spanning tree off, so a second cable to the same switch is a loop through
+  the board. Turning spanning tree on in the image would not help: the switch
+  chip forwards BPDUs untouched (`RMA_CTRL00` is set to forward; only LACP
+  frames go to the CPU, `net-dsa/0014`), so the board's bridge would never see
+  one. A kernel patch that traps BPDUs while STP is on is a separate piece of
+  work and needs a board to test on. Until then there are three safe
+  arrangements: one RJ45 cable; both cables to different switches that are
+  not connected to each other; or the LACP bond that v2.52.0 added
+  (`tpi network switch apply --preset flat-lag`, with 802.3ad on both ports
+  of the switch at the other end), where `ge0` and `ge1` are one bridge port
+  and no loop can form. The README no longer says the board has no LACP. The
+  hang in #189 is still not proven to be the loop.
+
+  Tested on two boards on 2026-12-15, both cabled to a MikroTik CRS326 with
+  an 802.3ad bond (fast LACP, layer 2+3): both members in one aggregator on
+  each side, and with either member taken down, 14 of 14 pings to the BMC
+  answered.
+
 ## [v2.60.0] — 2026-12-09
 
 Pins **BMC-UI 4.10.0** (v2.59.1 had 4.9.1); bmcd 2.52.0, tpi 2.1.0, Linux
