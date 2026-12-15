@@ -13,49 +13,116 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.61.0] — 2026-12-15
+
+The kernel gains one patch, `net-dsa/0018`. bmcd 2.52.0, BMC-UI 4.10.0, tpi
+2.1.0, Linux 6.18.67 and Buildroot 2025.02.20 are unchanged. A minor release,
+not a patch: spanning tree starts to work where it did nothing before.
+
+Thank you, [@danste22](https://github.com/danste22) (Daniel Steinhauf): the
+LACP bond that this release documents next to spanning tree is his work
+(v2.52.0). Thank you, [@CharlesPerrotMinot](https://github.com/CharlesPerrotMinot):
+your report of a BMC that hung after a network change
+([#189](https://github.com/excavador-turing/BMC-Firmware/issues/189)) made us
+look at what two cables to one switch do. Whether a loop caused that hang is
+still not proven.
+
 ### Fixed
 
-- **Spanning tree on `br0` now works (#191).** The switch chip left the
-  spanning-tree multicast address (`01:80:c2:00:00:00`) at "forward", so BPDUs
-  crossed the chip untouched and the board's bridge never saw one: turning
-  `bridge-stp on` protected nothing. `net-dsa/0018` sets that address to
-  "trap to CPU" in `rtl8365mb_setup()`. Trapped frames carry no
-  `offload_fwd_mark`, so the bridge handles them in software: with STP on it
-  takes part in the tree, and with STP off it still forwards them, so a
-  switch upstream that runs RSTP keeps seeing through the board as before.
-  The image's default `/etc/network/interfaces` now says `bridge-stp on`, and
-  bmcd's `flat` preset turns STP on (the LAG presets leave it off: the bond is
-  one bridge port, nothing to break). Measured on a board with both cables to
-  one RSTP switch: the board elects the switch as root, forwards on one port
-  and blocks the other; when the forwarding cable goes down the other takes
-  over after about 30 s. That is the kernel bridge's classic STP, not RSTP:
-  it runs listening and learning for one forward delay each, 15 s each when
-  the root uses the default, on **every** port of the bridge including the
-  node ports, whenever the bridge comes up. Boards that already have a
-  `flat` configuration keep running their stored interfaces file until the
-  preset is applied again.
+- **Spanning tree on `br0` now works (#191).** `br0` is the Linux bridge
+  over the board's switch ports: the two RJ45 ports (`ge0`, `ge1`) and the
+  four node ports. Spanning tree (STP) is the protocol that finds a loop
+  between bridges and blocks one port of the loop. STP bridges send frames
+  named BPDUs to the multicast address `01:80:c2:00:00:00`.
+
+  Before this fix, the switch chip had that address set to "forward". The
+  chip passed each BPDU from port to port untouched, and `br0` never
+  received one. Thus `bridge-stp on`, the line in `/etc/network/interfaces`
+  that asks for STP on `br0`, protected nothing.
+
+  The kernel patch `net-dsa/0018` (in `tp2bmc/patches/linux/`) sets that
+  address to "trap to CPU" in the switch driver's `rtl8365mb_setup()`. Trap
+  means that the chip sends the frame only to the CPU and does not forward
+  it. A trapped frame carries no `offload_fwd_mark`. That kernel flag tells
+  the bridge that the chip already forwarded the frame. Without the flag,
+  `br0` handles each BPDU in software. With STP on, `br0` takes part in the
+  spanning tree. With STP off, `br0` still forwards each BPDU to its other
+  ports. Thus an upstream switch that runs RSTP (rapid spanning tree) still
+  receives its own BPDUs back through the board, as before.
+
+  Nothing else changes. STP stays off in the `flat` preset and in the
+  stock `/etc/network/interfaces`, as before. A preset is a named switch
+  configuration; in `flat`, `ge0` and `ge1` are separate ports of `br0`.
+  To turn STP on for such a layout, tick "spanning tree" on the Switch page,
+  or send a layout that has `"stp": true` with
+  `tpi network switch apply --document FILE`. The `trunk` preset with a
+  redundant second uplink already asked for STP, and it now takes effect.
+  The LAG presets (`flat-lag`, `trunk-lag`) leave STP off. Their bond of
+  `ge0` and `ge1` is one bridge port, so there is no loop to break.
+
+  We measured this on 2026-12-15, on a board with both cables to one RSTP
+  switch and STP turned on in the layout. The board elected the switch as
+  root bridge. The board forwarded on one port and blocked the other port. When the forwarding cable went
+  down, the other cable took over after about 30 s. In that time, pings
+  sent every 0.2 s got no reply.
+
+  The 30 s come from the kernel bridge, which runs classic STP, not RSTP.
+  Before a port forwards, it goes through two states: listening and
+  learning. In these states the port passes no traffic. Each state lasts
+  one forward delay, a timer that the root bridge sets. The default forward
+  delay is 15 s. This wait applies to **every** port of `br0`, the node
+  ports included, each time `br0` comes up.
 
 ### Documented
 
 - **Two RJ45 cables to one switch: use an LACP bond, or do not do it
-  (#191, #189).** `br0` bridges `ge0`, `ge1` and the four node ports with
-  spanning tree off, so a second cable to the same switch is a loop through
-  the board. Turning spanning tree on in the image would not help: the switch
-  chip forwards BPDUs untouched (`RMA_CTRL00` is set to forward; only LACP
-  frames go to the CPU, `net-dsa/0014`), so the board's bridge would never see
-  one. A kernel patch that traps BPDUs while STP is on is a separate piece of
-  work and needs a board to test on. Until then there are three safe
-  arrangements: one RJ45 cable; both cables to different switches that are
-  not connected to each other; or the LACP bond that v2.52.0 added
-  (`tpi network switch apply --preset flat-lag`, with 802.3ad on both ports
-  of the switch at the other end), where `ge0` and `ge1` are one bridge port
-  and no loop can form. The README no longer says the board has no LACP. The
-  hang in #189 is still not proven to be the loop.
+  (#191, #189).** This entry describes firmware v2.60.0 and older. It also
+  applies to a newer firmware while spanning tree (STP) is off on the
+  board. The fix above adds one more safe arrangement, which this entry
+  gives after the list below.
 
-  Tested on two boards on 2026-12-15, both cabled to a MikroTik CRS326 with
-  an 802.3ad bond (fast LACP, layer 2+3): both members in one aggregator on
-  each side, and with either member taken down, 14 of 14 pings to the BMC
-  answered.
+  In v2.60.0 and older, `br0` bridges `ge0`, `ge1` and the four node ports
+  with STP off. A second cable to the same switch is thus a loop through
+  the board. STP on the board does not help in these versions. The switch
+  chip forwards BPDUs untouched, so the board's bridge never receives one.
+  The chip register `RMA_CTRL00` holds the setting for the BPDU address,
+  and its value is "forward". Only LACP frames go to the CPU
+  (`net-dsa/0014`).
+
+  Three arrangements are safe with and without the fix:
+
+  - One RJ45 cable.
+  - Both cables to different switches that are not connected to each
+    other.
+  - The LACP bond that v2.52.0 added. Run
+    `tpi network switch apply --preset flat-lag`, and set 802.3ad on both
+    ports of the switch at the other end. `ge0` and `ge1` are then one
+    bridge port, and no loop can form.
+
+  When this entry was written, the kernel patch that traps BPDUs was a
+  separate piece of work. That patch is now `net-dsa/0018` (see Fixed
+  above). With the patch and with STP on, both cables to one switch are a
+  fourth safe arrangement. A failover then takes about 30 s.
+
+  The README no longer says the board has no LACP. The hang in #189 is
+  still not proven to be the loop.
+
+  We tested the bond on two boards on 2026-12-15, on firmware v2.60.0. Each
+  board had an 802.3ad bond to one MikroTik CRS326, with fast LACP (one
+  LACP frame each second) and the hash policy layer 2+3. On each side, both
+  members were in one aggregator. On each board, we took one member down for
+  about four seconds. Pings to the BMC, one every 0.5 s, got 14 replies out
+  of 14.
+
+- **Both cables of a bond carry traffic.** We measured two boards, each with
+  its `ge0` and `ge1` bonded to one MikroTik CRS326 (1 GbE ports), on
+  2026-12-15. The test ran `iperf3` between pods of a Kubernetes cluster on
+  the eight modules. One transfer between two modules ran at 940 Mbit/s: a
+  transfer stays on one cable, because the hash uses the MAC and IP
+  addresses of the two ends. Four transfers from the four modules of one
+  board to the four modules of the other, at the same time, ran at 1.85,
+  1.70 and 1.83 Gbit/s in three runs of 20 s. In two runs, both cables of
+  both boards carried about 950 Mbit/s each.
 
 ## [v2.60.0] — 2026-12-09
 
