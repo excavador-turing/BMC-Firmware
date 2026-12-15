@@ -134,17 +134,19 @@ report made us look at what two cables to one switch do.
   of 14.
 
 - **Both cables of a bond carry traffic.** We measured two boards on
-  2026-12-15, on a local build of a release candidate of this version. Each
-  board had its `ge0` and `ge1` bonded to one MikroTik CRS326 (1 GbE
-  ports). The test ran `iperf3` between pods of a Kubernetes cluster on the
-  eight modules. One transfer between two modules ran at 940 Mbit/s. A
-  transfer stays on one cable, because the hash uses the MAC and IP
-  addresses of the two ends. Then the four modules of one board sent to the
-  four modules of the other board at the same time. The four transfers
-  together ran at 1.85, 1.70 and 1.83 Gbit/s in three runs of 20 s. In the
-  first run, each cable of both boards carried 948 to 969 Mbit/s. In the
-  second run, the range was 791 to 967 Mbit/s. In the third run, the range
-  was 901 to 972 Mbit/s.
+  2026-12-15. Each board had its `ge0` and `ge1` bonded to one MikroTik
+  CRS326 (1 GbE ports). The test ran `iperf3` between pods of a Kubernetes
+  cluster on the eight modules. One transfer between two modules ran at
+  940 Mbit/s. A transfer stays on one cable, because the hash uses the MAC
+  and IP addresses of the two ends. Then the four modules of one board sent
+  to the four modules of the other board at the same time, in three runs of
+  20 s. A local build of a release candidate gave 1.85, 1.70 and 1.83 Gbit/s
+  in total. In its first run, each cable of both boards carried 948 to
+  969 Mbit/s. The released v2.61.0 on both boards gave 1.70, 1.69 and
+  1.67 Gbit/s. In those runs, one cable of each bond carried about 880 to
+  965 Mbit/s and the other about 720 to 790 Mbit/s. In both sets, three of
+  the four transfers shared one cable into the second board, which no choice
+  of pairs avoids.
 
 ## [v2.60.0] — 2026-12-09
 
