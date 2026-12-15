@@ -74,7 +74,6 @@ hive.6 and moved up to "Running now" with its evidence.*
 | **Remote syslog and an audit line per mutating API call** | Logs live in tmpfs and die at reboot, and a power-off from the web UI, from `tpi`, and over the API all look identical |
 | **Key-only SSH and a forced password change** | The board ships with a vendor default password and password authentication enabled |
 | **An EC P-384 certificate for bmcd, and a way to install a trusted one** | The current one is RSA-4096, minted at every boot, and there is no path to install a real certificate except `scp` and a restart |
-| **VLAN filtering and STP on the switch** | `br0` bridges all six ports flat: the management plane shares layer 2 with node traffic, and plugging both uplinks into one switch would loop. The way to use both cables is the LACP bond (`tpi network switch apply --preset flat-lag`, 802.3ad on both ports of the switch); STP on the board needs a kernel patch that sends BPDUs to the CPU, because the switch chip forwards them untouched |
 | **Persistent per-node serial capture**, and honour `uart_baud` | A module that panics at 03:00 leaves nothing behind: the daemon keeps a 16 KiB RAM ring that dies with it |
 | **Node heartbeat with opt-in power-cycle** | Nothing recovers a module that wedges below the OS |
 | **Upstream the switch driver's I2C transport** | The interface split above makes this a series that could go to netdev, so each future kernel bump shrinks the patch instead of repeating it |

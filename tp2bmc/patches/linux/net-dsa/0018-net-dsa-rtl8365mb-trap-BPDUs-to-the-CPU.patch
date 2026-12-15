@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Oleg Tsarev <excavador@proton.me>
+Date: Tue, 15 Dec 2026 18:00:00 +0100
+Subject: [PATCH] net: dsa: rtl8365mb: trap BPDUs to the CPU
+
+A BPDU (bridge protocol data unit) is a frame that STP and RSTP bridges
+send to 01:80:c2:00:00:00. This address is a reserved multicast address
+(RMA). The register RMA_CTRL00 tells the ASIC what to do with a frame to
+this address.
+
+The init jam table (the register values that the driver writes at setup)
+leaves RMA_CTRL00 at FORWARD. The ASIC then floods BPDUs between its
+ports, and the bridge never receives one. The kernel bridge then believes
+that it is the root bridge. Every port stays designated, so no port
+blocks. Thus STP on the bridge (stp_state 1, which
+bmcd sets) protects nothing. Two cables from the board to
+one switch are then a loop. Only a switch at the other end that runs STP
+or RSTP can break this loop.
+
+Trap BPDUs to the CPU instead: the ASIC then sends each BPDU only to the
+CPU port and does not forward it. net-dsa/0014 does the same for LACP
+frames.
+
+The CPU tag of a trapped frame carries REASON = TRAP. For this REASON,
+tag_rtl8_4 does not set offload_fwd_mark. This mark tells the bridge that
+the ASIC already forwarded the frame. Without the mark, the bridge decides
+in software. With STP on, the bridge runs the protocol. With STP off,
+br_handle_frame() forwards the BPDU to the other ports, as the ASIC did.
+Thus an external switch that runs RSTP still receives its own BPDUs back
+through the board.
+
+rtl8365mb_setup() installs the trap one time, with or without a bond.
+
+Signed-off-by: Oleg Tsarev <excavador@proton.me>
+---
+--- a/drivers/net/dsa/realtek/rtl8365mb_lag.c
++++ b/drivers/net/dsa/realtek/rtl8365mb_lag.c
+@@ -98,6 +98,37 @@
+ 	return regmap_write(priv->map, RTL8365MB_REG_RMA_CTRL02, val);
+ }
+ 
++/*
++ * Trap 01:80:c2:00:00:00 (STP/RSTP BPDUs) to the CPU port.
++ *
++ * The init jam table leaves RMA_CTRL00 at FORWARD. With FORWARD, the ASIC
++ * floods BPDUs between its ports and the bridge never receives one. STP on
++ * the bridge (stp_state 1) then protects nothing: the bridge believes
++ * that it is the root bridge, and every port stays designated.
++ *
++ * With the trap, the ASIC sends each BPDU only to the CPU port. The CPU tag
++ * carries the ingress port and REASON = TRAP. For this REASON, tag_rtl8_4
++ * does not set offload_fwd_mark, the mark that tells the bridge that the
++ * ASIC already forwarded the frame. The bridge thus decides in software:
++ *
++ * - STP on: the bridge runs the protocol.
++ * - STP off: br_handle_frame() forwards the BPDU to the other ports, as
++ *   the ASIC did. An external switch that runs RSTP still receives its own
++ *   BPDUs back through the board, and still blocks one of two cables.
++ *
++ * rtl8365mb_setup() calls this function one time, with or without a bond.
++ * A bond is one bridge port. But by default the board has no bond: ge0,
++ * ge1 and the node ports are separate ports of one bridge.
++ */
++int rtl8365mb_rma_trap_bpdu(struct realtek_priv *priv)
++{
++	u32 val = RTL8365MB_RMA_OP_TRAP_TO_CPU |
++		  RTL8365MB_RMA_VLAN_LEAKY |
++		  RTL8365MB_RMA_PORTISO_LEAKY;
++
++	return regmap_write(priv->map, RTL8365MB_REG_RMA_CTRL00, val);
++}
++
+ static int rtl8365mb_trunk_set_flood(struct realtek_priv *priv, bool enable)
+ {
+ 	return regmap_update_bits(priv->map, RTL8365MB_REG_PORT_TRUNK_CTRL,
+--- a/drivers/net/dsa/realtek/rtl8365mb_lag.h
++++ b/drivers/net/dsa/realtek/rtl8365mb_lag.h
+@@ -14,6 +14,7 @@
+ 			     struct dsa_lag lag);
+ int rtl8365mb_port_lag_change(struct dsa_switch *ds, int port);
+ void rtl8365mb_lag_bridge_fixup_refresh(struct dsa_switch *ds, int port_hint);
++int rtl8365mb_rma_trap_bpdu(struct realtek_priv *priv);
+ int rtl8365mb_lag_vlan_sync_register(struct realtek_priv *priv);
+ void rtl8365mb_lag_vlan_sync_unregister(struct realtek_priv *priv);
+ 
+--- a/drivers/net/dsa/realtek/rtl8365mb_main.c
++++ b/drivers/net/dsa/realtek/rtl8365mb_main.c
+@@ -2677,6 +2677,12 @@
+ 		goto out_teardown_irq;
+ 	}
+ 
++	/* Spanning tree needs the BPDUs on the CPU port, not flooded in-ASIC. */
++	ret = rtl8365mb_rma_trap_bpdu(priv);
++	if (ret)
++		dev_warn(priv->dev, "could not trap BPDUs to the CPU: %pe\n",
++			 ERR_PTR(ret));
++
+ 	/* Start statistics counter polling */
+ 	rtl8365mb_stats_setup(priv);
+ 
+-- 
+2.43.0
