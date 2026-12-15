@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Oleg Tsarev <excavador@proton.me>
+Date: Tue, 15 Dec 2026 18:00:00 +0100
+Subject: [PATCH] net: dsa: rtl8365mb: trap BPDUs to the CPU
+
+The init jam table leaves RMA_CTRL00 (01:80:c2:00:00:00, STP/RSTP BPDUs) at
+FORWARD, so the ASIC floods BPDUs between ports and the bridge never sees
+one. "bridge-stp on" then protects nothing: the kernel bridge believes it is
+the root and every port stays designated, and two cables from the board to
+one switch are a loop that only an STP-speaking switch at the other end can
+break.
+
+Trap them to the CPU instead, as net-dsa/0014 does for LACP. A trapped frame
+carries REASON = TRAP, and tag_rtl8_4 gives such a frame no offload_fwd_mark,
+so the bridge decides in software: with STP on it runs the protocol; with STP
+off br_handle_frame() forwards the BPDU to the other ports, which is what the
+ASIC did, so an external switch's RSTP still sees its own BPDUs come back
+through the board.
+
+Installed once from setup, bond or no bond.
+
+Signed-off-by: Oleg Tsarev <excavador@proton.me>
+---
+--- a/drivers/net/dsa/realtek/rtl8365mb_lag.c
++++ b/drivers/net/dsa/realtek/rtl8365mb_lag.c
+@@ -98,6 +98,32 @@
+ 	return regmap_write(priv->map, RTL8365MB_REG_RMA_CTRL02, val);
+ }
+ 
++/*
++ * Trap 01:80:c2:00:00:00 (STP/RSTP BPDUs) to the CPU port.
++ *
++ * The init jam table leaves RMA_CTRL00 at FORWARD, so the ASIC floods BPDUs
++ * between ports on its own and the bridge never sees one: "bridge-stp on"
++ * then protects nothing, because the kernel believes it is the root and
++ * every port stays designated. With the trap the CPU receives each BPDU,
++ * tagged with the port it came in on and with REASON = TRAP, which
++ * tag_rtl8_4 does not give an offload_fwd_mark. The bridge therefore decides:
++ * with STP on it runs the protocol; with STP off br_handle_frame() forwards
++ * the BPDU in software to the other ports, which is what the ASIC did, so an
++ * external switch running RSTP still sees its own BPDUs come back through
++ * the board and still blocks one of two cables.
++ *
++ * Called once from setup, whether or not a bond exists: a bond is one bridge
++ * port, but the BMC bridges ge0, ge1 and the node ports flat by default.
++ */
++int rtl8365mb_rma_trap_bpdu(struct realtek_priv *priv)
++{
++	u32 val = RTL8365MB_RMA_OP_TRAP_TO_CPU |
++		  RTL8365MB_RMA_VLAN_LEAKY |
++		  RTL8365MB_RMA_PORTISO_LEAKY;
++
++	return regmap_write(priv->map, RTL8365MB_REG_RMA_CTRL00, val);
++}
++
+ static int rtl8365mb_trunk_set_flood(struct realtek_priv *priv, bool enable)
+ {
+ 	return regmap_update_bits(priv->map, RTL8365MB_REG_PORT_TRUNK_CTRL,
+--- a/drivers/net/dsa/realtek/rtl8365mb_lag.h
++++ b/drivers/net/dsa/realtek/rtl8365mb_lag.h
+@@ -14,6 +14,7 @@
+ 			     struct dsa_lag lag);
+ int rtl8365mb_port_lag_change(struct dsa_switch *ds, int port);
+ void rtl8365mb_lag_bridge_fixup_refresh(struct dsa_switch *ds, int port_hint);
++int rtl8365mb_rma_trap_bpdu(struct realtek_priv *priv);
+ int rtl8365mb_lag_vlan_sync_register(struct realtek_priv *priv);
+ void rtl8365mb_lag_vlan_sync_unregister(struct realtek_priv *priv);
+ 
+--- a/drivers/net/dsa/realtek/rtl8365mb_main.c
++++ b/drivers/net/dsa/realtek/rtl8365mb_main.c
+@@ -2677,6 +2677,12 @@
+ 		goto out_teardown_irq;
+ 	}
+ 
++	/* Spanning tree needs the BPDUs on the CPU port, not flooded in-ASIC. */
++	ret = rtl8365mb_rma_trap_bpdu(priv);
++	if (ret)
++		dev_warn(priv->dev, "could not trap BPDUs to the CPU: %pe\n",
++			 ERR_PTR(ret));
++
+ 	/* Start statistics counter polling */
+ 	rtl8365mb_stats_setup(priv);
+ 
+-- 
+2.43.0

@@ -13,6 +13,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Spanning tree on `br0` now works (#191).** The switch chip left the
+  spanning-tree multicast address (`01:80:c2:00:00:00`) at "forward", so BPDUs
+  crossed the chip untouched and the board's bridge never saw one: turning
+  `bridge-stp on` protected nothing. `net-dsa/0018` sets that address to
+  "trap to CPU" in `rtl8365mb_setup()`. Trapped frames carry no
+  `offload_fwd_mark`, so the bridge handles them in software: with STP on it
+  takes part in the tree, and with STP off it still forwards them, so a
+  switch upstream that runs RSTP keeps seeing through the board as before.
+  The image's default `/etc/network/interfaces` now says `bridge-stp on`, and
+  bmcd's `flat` preset turns STP on (the LAG presets leave it off: the bond is
+  one bridge port, nothing to break). Measured on a board with both cables to
+  one RSTP switch: the board elects the switch as root, forwards on one port
+  and blocks the other; when the forwarding cable goes down the other takes
+  over after about 30 s. That is the kernel bridge's classic STP, not RSTP:
+  it runs listening and learning for one forward delay each, 15 s each when
+  the root uses the default, on **every** port of the bridge including the
+  node ports, whenever the bridge comes up. Boards that already have a
+  `flat` configuration keep running their stored interfaces file until the
+  preset is applied again.
+
 ### Documented
 
 - **Two RJ45 cables to one switch: use an LACP bond, or do not do it
