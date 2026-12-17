@@ -109,6 +109,10 @@
 : "${BMC_KEXEC_UBI_SYS:=/sys/class/ubi}"
 : "${BMC_KEXEC_BLOCK_SYS:=/sys/class/block}"
 : "${BMC_KEXEC_DEV:=/dev}"
+# The running root, EROFS under the overlay (preinit's pivot); its device
+# number names the UBI volume it is (kx_root_vol_id).
+: "${BMC_KEXEC_ROM:=/mnt/rom}"
+: "${MOUNTPOINT_BIN:=mountpoint}"
 # The FIT and the boot script of the running rootfs. /mnt/rom is the EROFS root
 # under the overlay (preinit's pivot), so a file of the same name in the
 # overlay cannot shadow it.
@@ -689,12 +693,27 @@ kx_vol_id() {
 	return 1
 }
 
-# kx_root_vol_id: the id of the one UBI volume attached as a block device,
-# the running root (root=254:0). Fails when there is none or more than one.
+# kx_root_vol_id: the id of the UBI volume that is the running root. Not "the
+# one ubiblock": a volume named in ubi.block= is attached by the kernel as
+# soon as it is created, so after a staging made on a boot of rootfs_new (a
+# tentative or promoted boot, or a kexec into one) the staged volume has a
+# ubiblock too (measured on a v2.5 board: ubiblock0_1 rootfs_new 254:1 beside
+# the root ubiblock0_3 254:0). The root is the ubiblock whose device number is
+# both root= on the command line and the device of BMC_KEXEC_ROM. Fails when
+# either is missing, when they differ, and unless exactly one ubiblock has it.
 kx_root_vol_id() {
+	kxl_cmd=
+	for w in $(cat "$BMC_KEXEC_CMDLINE" 2> /dev/null); do
+		case "$w" in root=*) kxl_cmd=${w#root=} ;; esac
+	done
+	kxl_dev=$("$MOUNTPOINT_BIN" -d "$BMC_KEXEC_ROM" 2> /dev/null) || kxl_dev=
+	kx_rec "running root: root=${kxl_cmd:-none} on the command line, $BMC_KEXEC_ROM is ${kxl_dev:-not a mount point}"
+	case "$kxl_cmd" in *[!0-9:]* | '' | *:*:* | :* | *:) return 1 ;; esac
+	[ "$kxl_cmd" = "$kxl_dev" ] || return 1
 	kxl_ids=
 	for kxl_b in "$BMC_KEXEC_BLOCK_SYS/ubiblock${BMC_KEXEC_UBI#ubi}_"*; do
-		[ -e "$kxl_b" ] || continue
+		[ -e "$kxl_b/dev" ] || continue
+		[ "$(cat "$kxl_b/dev" 2> /dev/null)" = "$kxl_dev" ] || continue
 		kxl_ids="$kxl_ids ${kxl_b##*_}"
 	done
 	# shellcheck disable=SC2086
@@ -721,19 +740,32 @@ kx_detach() {
 	return 0
 }
 
-# kx_attach ID DIR: UBI volume ID read-only at DIR/root (a ubiblock, EROFS),
-# recording in DIR what kx_detach has to undo. A ubiblock that is there
-# already is used and left there.
+# kx_attach ID DIR: UBI volume ID read-only at DIR/root (a fresh ubiblock,
+# EROFS), recording in DIR what kx_detach has to undo.
+#
+# A ubiblock that is there already (the kernel attaches a staged rootfs_new
+# by itself when ubi.block= names it, see kx_root_vol_id) was created when the
+# volume was still empty and only resized after ubiupdatevol wrote it; what it
+# cached before the write is not known. So it is removed and created again,
+# and the FIT is read through a block device that never saw the empty volume.
+# One that is mounted, or cannot be removed, is a refusal: the reboot goes
+# through U-Boot.
 kx_attach() {
 	kxl_blk="$BMC_KEXEC_DEV/ubiblock${BMC_KEXEC_UBI#ubi}_$1"
+	kxl_vol="$BMC_KEXEC_DEV/${BMC_KEXEC_UBI}_$1"
 	if [ -e "$BMC_KEXEC_BLOCK_SYS/${kxl_blk##*/}" ]; then
-		kx_info "${kxl_blk##*/} exists already, used as it is"
-	else
-		kxl_o=$("$UBIBLOCK_BIN" --create "$BMC_KEXEC_DEV/${BMC_KEXEC_UBI}_$1" 2>&1) && kxl_rc=0 || kxl_rc=$?
-		kx_rec "$UBIBLOCK_BIN --create $BMC_KEXEC_DEV/${BMC_KEXEC_UBI}_$1: exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
-		[ "$kxl_rc" = 0 ] || kx_die "cannot attach UBI volume $1 as a block device"
-		echo "$1" > "$2/attached" || kx_die "cannot write $2/attached"
+		if grep -q "^$kxl_blk " "$BMC_KEXEC_PROC/mounts" 2> /dev/null; then
+			kx_die "${kxl_blk##*/} exists already and is mounted"
+		fi
+		kxl_o=$("$UBIBLOCK_BIN" --remove "$kxl_vol" 2>&1) && kxl_rc=0 || kxl_rc=$?
+		kx_rec "$UBIBLOCK_BIN --remove $kxl_vol: exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
+		[ "$kxl_rc" = 0 ] || kx_die "${kxl_blk##*/} exists already and cannot be removed"
+		kx_info "${kxl_blk##*/} existed already (attached before the volume was written); attaching it again"
 	fi
+	kxl_o=$("$UBIBLOCK_BIN" --create "$kxl_vol" 2>&1) && kxl_rc=0 || kxl_rc=$?
+	kx_rec "$UBIBLOCK_BIN --create $kxl_vol: exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
+	[ "$kxl_rc" = 0 ] || kx_die "cannot attach UBI volume $1 as a block device"
+	echo "$1" > "$2/attached" || kx_die "cannot write $2/attached"
 	kxl_w=0
 	while [ ! -b "$kxl_blk" ] && [ ! -f "$kxl_blk" ] && [ "$kxl_w" -lt 5 ]; do
 		sleep 1

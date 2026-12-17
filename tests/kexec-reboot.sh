@@ -84,9 +84,10 @@ cat > "$bin/sync" <<'STUB'
 #!/bin/sh
 echo "sync" >> "$STUB_TRACE"
 STUB
-# ubiblock --create|--remove DEV/ubi0_N: records; makes or removes
-# ubiblock0_N in the block class and in /dev; --create fails when
-# STUB_UBIBLOCK_FAIL is set
+# ubiblock --create|--remove DEV/ubi0_N: records; makes (with a dev file,
+# 254:9) or removes ubiblock0_N in the block class and in /dev; --create
+# fails when STUB_UBIBLOCK_FAIL is set, --remove when
+# STUB_UBIBLOCK_REMOVE_FAIL is
 cat > "$bin/ubiblock" <<'STUB'
 #!/bin/sh
 echo "ubiblock $*" >> "$STUB_TRACE"
@@ -94,9 +95,20 @@ n=${2##*_}
 case "$1" in
 --create)
 	[ -z "${STUB_UBIBLOCK_FAIL:-}" ] || { echo 'ubiblock: error!: cannot create block device' >&2; exit 1; }
-	mkdir -p "$STUB_BLOCK/ubiblock0_$n"; : > "$STUB_DEV/ubiblock0_$n" ;;
---remove) rm -rf "$STUB_BLOCK/ubiblock0_$n" "$STUB_DEV/ubiblock0_$n" ;;
+	mkdir -p "$STUB_BLOCK/ubiblock0_$n"; echo 254:9 > "$STUB_BLOCK/ubiblock0_$n/dev"
+	: > "$STUB_DEV/ubiblock0_$n" ;;
+--remove)
+	[ -z "${STUB_UBIBLOCK_REMOVE_FAIL:-}" ] || { echo 'ubiblock: error!: Device or resource busy' >&2; exit 1; }
+	rm -rf "$STUB_BLOCK/ubiblock0_$n" "$STUB_DEV/ubiblock0_$n" ;;
 esac
+STUB
+# mountpoint -d DIR: the device of the running root, STUB_ROOTDEV (254:0 by
+# default; "none": not a mount point)
+cat > "$bin/mountpoint" <<'STUB'
+#!/bin/sh
+d=${STUB_ROOTDEV:-254:0}
+[ "$d" != none ] || exit 1
+echo "$d"
 STUB
 # The U-Boot environment's nextboot: the file STUB_NB if it exists ("unset",
 # "unreadable", "empty" or "=VALUE"), else STUB_NEXTBOOT (the same words).
@@ -202,11 +214,13 @@ vol() {
 }
 
 mkscr "$BOOTSCR" "$work/rom/boot.scr.uimg"
+vol ubiblock0_1 "$BOOTSCR"
 vol ubiblock0_2 "$BOOTSCR"
 vol ubiblock0_3 "$BOOTSCR"
 
 # ubivols NAME...: UBI volumes ubi0_0, ubi0_1, ... with these names;
-# rootblock ID...: the UBI volumes attached as block devices
+# rootblock ID...: the UBI volumes attached as block devices, the first as
+# 254:0 (the running root), the next as 254:1, and so on
 ubivols() {
 	rm -rf "$work/ubi"
 	i=0
@@ -218,7 +232,13 @@ ubivols() {
 }
 rootblock() {
 	rm -rf "$work/block"/ubiblock* "$work/dev"/ubiblock*
-	for i in "$@"; do mkdir -p "$work/block/ubiblock0_$i"; : > "$work/dev/ubiblock0_$i"; done
+	j=0
+	for i in "$@"; do
+		mkdir -p "$work/block/ubiblock0_$i"
+		echo "254:$j" > "$work/block/ubiblock0_$i/dev"
+		: > "$work/dev/ubiblock0_$i"
+		j=$((j + 1))
+	done
 }
 
 # nb STATE: nextboot from now on (unset, unreadable, empty, =VALUE)
@@ -227,8 +247,9 @@ nb() { echo "$1" > "$work/nb"; }
 # run CMD with a fresh trace; the environment is a normal boot of rootfs
 run() {
 	: > "$work/trace"
-	: > "$work/proc/mounts"; mkdir -p "$work/sys/kernel"
+	printf '%s' "${MOUNTS:-}" > "$work/proc/mounts"; mkdir -p "$work/sys/kernel"
 	PATH="$bin:$PATH" \
+	BMC_KEXEC_ROM="$work/rom" \
 	STUB_TRACE="$work/trace" \
 	STUB_NB="$work/nb" \
 	STUB_VOLS="$work/vols" \
@@ -269,7 +290,8 @@ normal_boot() {
 	ubivols uboot-env overlay rootfs rootfs_new
 	rootblock 2
 	unset STUB_NEXTBOOT STUB_NO_BOOTCONF STUB_KEXEC_FAIL STUB_SETENV STUB_PUTBACK_FAIL \
-		STUB_BAD_HASH STUB_NO_HASH STUB_UBIBLOCK_FAIL STUB_EROFS_FAIL
+		STUB_BAD_HASH STUB_NO_HASH STUB_UBIBLOCK_FAIL STUB_EROFS_FAIL \
+		STUB_ROOTDEV STUB_UBIBLOCK_REMOVE_FAIL MOUNTS
 }
 
 # staged: a normal boot of rootfs with an update staged by osupdate
@@ -553,11 +575,10 @@ run load
 [ "$(cl)" = "$BASE quiet ubi.mtd=ubi ubi.block=0,rootfs_new root=254:0 postupdate" ] \
 	&& ok "a staged image with other first bootargs: its own, not the running ones" || bad "new bootargs: $(cl)"
 vol ubiblock0_3 "$BOOTSCR"
-staged; rootblock 3
+staged
 sed -i 's/,rootfs /,rootfs_prev /' "$work/cmdline"
 ubivols uboot-env overlay rootfs_prev rootfs_new rootfs
-mkdir -p "$work/block/ubiblock0_4"; rm -rf "$work/block/ubiblock0_3"
-vol ubiblock0_3 "$BOOTSCR"
+rootblock 4
 run load
 loaded && [ "$(cl)" = "$BASE ubi.mtd=ubi ubi.block=0,rootfs_new root=254:0 postupdate" ] \
 	&& ok "staged from a boot of rootfs_prev (U-Boot runs nextboot whatever ran before)" \
@@ -599,13 +620,24 @@ staged; ubivols uboot-env overlay rootfs other
 staged; export STUB_UBIBLOCK_FAIL=1;   refuses_staged "ubiblock --create fails"
 staged; export STUB_EROFS_FAIL=1;      refuses_staged "the EROFS mount fails (and the ubiblock is removed)"
 staged; export STUB_NO_BOOTCONF=1;     refuses_staged "no /chosen/u-boot,bootconf"
-staged; rootblock 1 2
-run load
-if not_loaded && ! grep -q '^ubiblock' "$work/trace" && [ ! -e "$work/load/nextboot" ]; then
-	ok "two volumes attached: the running root is not known"
-else
-	bad "two ubiblocks: $(cat "$work/trace" "$work/out")"
-fi
+# refuses_root DESC: no kexec, and nothing attached or removed
+refuses_root() {
+	run load
+	if not_loaded && ! grep -q '^ubiblock' "$work/trace" && [ ! -e "$work/load/nextboot" ] \
+		&& grep -q 'cannot tell which UBI volume is the running root' "$work/out"; then
+		ok "$1"
+	else
+		bad "$1: $(cat "$work/trace" "$work/out")"
+	fi
+	staged
+}
+staged; ubivols uboot-env rootfs_new overlay rootfs; rootblock 3 1; export STUB_ROOTDEV=254:1
+                                       refuses_root "root= on the command line and the device of /mnt/rom differ"
+staged; export STUB_ROOTDEV=none;      refuses_root "/mnt/rom is not a mount point"
+staged; echo 254:5 > "$work/block/ubiblock0_2/dev"
+                                       refuses_root "no ubiblock has the root's device number"
+staged; rootblock 2 3; echo 254:0 > "$work/block/ubiblock0_3/dev"
+                                       refuses_root "two ubiblocks with the root's device number"
 staged; export STUB_KEXEC_FAIL=1
 run load
 if grep -q '^kexec -u' "$work/trace" && [ ! -e "$work/load/nextboot" ] && grep -q 'normal reboot' "$work/out"; then
@@ -719,7 +751,55 @@ run load
 [ "$(cl)" = "$BASE ubi.mtd=ubi ubi.block=0,rootfs_new root=254:0 postupdate" ] \
 	&& ok "staged again during a tentative boot: nextboot wins, as in U-Boot" || bad "staged on tentative: $(cl)"
 
-echo "11. what kexec-reboot assumes of the other files"
+echo "11. the staged volume already attached by the kernel; the root is not the lowest id"
+# Hive board A, 2026-12-17: an update staged on the promoted boot of the one
+# before it. The command line still says ubi.block=0,rootfs_new, so the kernel
+# attached the new rootfs_new (ubi0_1) as ubiblock0_1 (254:1) the moment it was
+# created; the running root is ubi0_3, now named rootfs, as ubiblock0_3 (254:0).
+board_a() {
+	staged
+	echo "$BASE ubi.mtd=ubi ubi.block=0,rootfs_new root=254:0 postupdate" > "$work/cmdline"
+	ubivols uboot-env rootfs_new overlay rootfs
+	rootblock 3 1
+}
+board_a
+rm -f "$log"
+run load
+seq=$(grep -E '^(ubiblock|mount -t erofs|umount|kexec)' "$work/trace" | tr '\n' '|')
+want="ubiblock --remove $work/dev/ubi0_1|ubiblock --create $work/dev/ubi0_1|"
+want="${want}mount -t erofs -o ro $work/dev/ubiblock0_1 $work/load/root|umount $work/load/root|"
+want="${want}ubiblock --remove $work/dev/ubi0_1|kexec -l"
+case "$seq" in
+"$want"*) ok "the kernel's ubiblock0_1 is removed and attached again before the FIT is read" ;;
+*) bad "board A order: $seq" ;;
+esac
+[ "$(cl)" = "$BASE ubi.mtd=ubi ubi.block=0,rootfs_new root=254:0 postupdate" ] \
+	&& ok "loaded: rootfs_new, postupdate" || bad "board A: $(cat "$work/trace" "$work/out")"
+if ! grep -q 'ubi0_3' "$work/trace" && [ -d "$work/block/ubiblock0_3" ] \
+	&& has "load: running root: root=254:0 on the command line, $work/rom is 254:0"; then
+	ok "the root is found by its device number (ubiblock0_3) and never touched"
+else
+	bad "root: $(cat "$work/trace" "$log")"
+fi
+board_a; MOUNTS="$work/dev/ubiblock0_1 /mnt/x erofs ro 0 0
+"
+run load
+if not_loaded && ! grep -q '^ubiblock' "$work/trace" && grep -q 'ubiblock0_1 exists already and is mounted' "$work/out"; then
+	ok "an attached staged volume that is mounted: no kexec, left alone"
+else
+	bad "mounted: $(cat "$work/trace" "$work/out")"
+fi
+board_a; export STUB_UBIBLOCK_REMOVE_FAIL=1
+run load
+if not_loaded && ! grep -q '^ubiblock --create' "$work/trace" \
+	&& grep -q 'ubiblock0_1 exists already and cannot be removed' "$work/out"; then
+	ok "an attached staged volume that cannot be removed: no kexec"
+else
+	bad "remove fails: $(cat "$work/trace" "$work/out")"
+fi
+normal_boot
+
+echo "12. what kexec-reboot assumes of the other files"
 want=$(sed -n "s/^KX_STAGED_NEXTBOOT='\(.*\)'$/\1/p" "$SCRIPT")
 got=$(
 	eval "$(grep -E '^(NEWVOL_NAME|NEXTBOOT)=' "$OSUPDATE")"

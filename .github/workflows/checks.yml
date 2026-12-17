@@ -234,7 +234,10 @@ jobs:
                    's|\[ "$kxl_cl" = "$kxl_run" \] \|\||true \|\||' \
                    's|if \[ "$kxl_rest" != "$KX_SCR_SHAPE" \]; then|if false; then|' \
                    's|\[ -z "$KX_CONSUMED" \] \|\| kx_put_back|true \|\| kx_put_back|' \
-                   's|^\tkx_detach "$1"$|\ttrue|'; do
+                   's|^\tkx_detach "$1"$|\ttrue|' \
+                   's|\[ "$(cat "$kxl_b/dev" 2> /dev/null)" = "$kxl_dev" \] \|\| continue|true|' \
+                   's|\[ "$kxl_cmd" = "$kxl_dev" \] \|\| return 1|true|' \
+                   's|if grep -q "^$kxl_blk " "$BMC_KEXEC_PROC/mounts" 2> /dev/null; then|if false; then|'; do
             cp /tmp/kexec.orig "$kexec"
             sed -i "$m" "$kexec"
             if cmp -s /tmp/kexec.orig "$kexec"; then
