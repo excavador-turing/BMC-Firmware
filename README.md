@@ -227,6 +227,16 @@ A kexec runs only when the BMC booted normally from the `rootfs` volume in the
 NAND. A BMC that booted from an SD card always reboots through U-Boot, as does
 one with a staged update, which only U-Boot can boot.
 
+**So a firmware update power-cycles the compute modules on a v2.4 board.** The
+reboot into the new firmware goes through U-Boot, and so does the reboot back
+to the old one if the new firmware is rejected on its first boot. On a v2.4
+board the node power hangs on the BMC chip itself, so each of those reboots
+switches every node off. A v2.5 board keeps the nodes powered through both:
+its gpio-latch holds the node power across the reset. On a v2.4 board, shut
+the nodes down cleanly before you install an update. Doing the update reboot
+by kexec too is
+[#199](https://github.com/excavador-turing/BMC-Firmware/issues/199).
+
 To get one normal reboot through U-Boot instead, for example so that U-Boot can
 pick up an SD card (an installer, or a fresh image):
 
