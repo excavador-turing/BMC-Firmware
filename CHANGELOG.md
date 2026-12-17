@@ -13,6 +13,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documented
+
+- **A firmware update still power-cycles the nodes on a v2.4 board.** v2.58.0
+  made a reboot of the BMC a kexec, so the nodes keep their power, but an
+  update is not covered: the reboot into the staged firmware, and the rollback
+  reboot if it is rejected, both go through U-Boot, and on a v2.4 board that
+  reset switches every node off. v2.58.0's entry did not say so. A v2.5 board
+  keeps its nodes powered through both. The README's Reboots section now says
+  it, with the advice to shut the nodes down before an update on v2.4. The
+  comment in `S99postupdate` that says a rollback never power-cycles the nodes
+  is wrong on v2.4 too; it is corrected with the fix. Doing the update reboot
+  by kexec is
+  [#199](https://github.com/excavador-turing/BMC-Firmware/issues/199). Thank
+  you for the report from the Turing Pi Discord: an update from v2.59.0 to
+  v2.61.0 rebooted all four RK1 nodes.
+
 ## [v2.61.0] — 2026-12-15
 
 The kernel gains one patch, `net-dsa/0018`. bmcd 2.52.0, BMC-UI 4.10.0, tpi
