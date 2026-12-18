@@ -28,7 +28,9 @@ overlay="$work/overlay"
 sd="$work/sdcard"
 tmp="$work/tmp"
 trace="$work/trace"
-mkdir -p "$bin" "$overlay" "$sd/firmware" "$tmp"
+verdict_dir="$work/run"
+verdict="$verdict_dir/postupdate-verdict"
+mkdir -p "$bin" "$overlay" "$sd/firmware" "$tmp" "$verdict_dir"
 
 cat > "$bin/fw_printenv" <<'STUB'
 #!/bin/sh
@@ -63,8 +65,9 @@ stage_everything() {
 	printf 'quiet\n' > "$work/cmdline"
 }
 reset() {
-	rm -rf "$overlay" "$sd" "$tmp" "$work/nextboot" "$work/stage.lock"
-	mkdir -p "$overlay" "$sd/firmware" "$tmp"
+	chmod u+rwx "$verdict_dir" 2>/dev/null || true
+	rm -rf "$overlay" "$sd" "$tmp" "$verdict_dir" "$work/nextboot" "$work/stage.lock"
+	mkdir -p "$overlay" "$sd/firmware" "$tmp" "$verdict_dir"
 	: > "$trace"
 	unset STUB_FW_SETENV_FAIL STAGE_LOCK_HELD
 }
@@ -73,6 +76,7 @@ run() {
 	STUB_TRACE="$trace" STUB_NEXTBOOT_FILE="$work/nextboot" PATH="$bin:$PATH" \
 	STAGED_NOTE="$overlay/staged-firmware" GATEWAY_NOTE="$overlay/staged-gateway" \
 	STAGE_LOCK="$work/stage.lock" PROC_CMDLINE="$work/cmdline" \
+	VERDICT_MARK="$verdict_dir/postupdate-verdict" \
 	STAGING_DIRS="$sd $overlay $tmp" \
 	STUB_FW_SETENV_FAIL="${STUB_FW_SETENV_FAIL:-}" \
 		sh -eu "$SCRIPT" > "$work/out" 2>&1
@@ -154,6 +158,51 @@ status=$(run)
 	&& ok "the staged note stays, so the gate is not pulled out from under" \
 	|| bad "the note was removed under the gate"
 grep -q 'being checked' "$work/out" && ok "says the new firmware is being checked" || bad "$(cat "$work/out")"
+
+echo "7b. the verdict is in: the command line still says postupdate, and a cancel goes ahead"
+# The kernel command line does not change when S99postupdate promotes, so a
+# board updated and not rebooted since still says postupdate. S99postupdate
+# writes the verdict mark when it keeps the image; an update staged after that
+# is not being judged by anything.
+reset; stage_everything
+: > "$work/nextboot"
+printf 'console=ttyS0 postupdate\n' > "$work/cmdline"
+status=$(run)
+[ "$status" -eq 4 ] && [ -f "$overlay/staged-firmware" ] \
+	&& ok "no verdict yet: still refused, note kept" || bad "exit status $status"
+printf 'kept\n' > "$verdict"
+printf 'bootmode=postupdate; distro_bootpart=rootfs_new; run boot_do_scan\n' > "$work/nextboot"
+status=$(run)
+[ "$status" -eq 0 ] && ok "after the verdict: exits 0" || bad "exit status $status: $(cat "$work/out")"
+! armed && no_notes && ok "nextboot is cleared and both notes are gone" \
+	|| bad "armed or notes left: $(ls "$overlay" | tr '\n' ' ')"
+grep -q 'unstaged v2.57.0' "$work/out" && ok "says what it unstaged" || bad "$(cat "$work/out")"
+
+echo "7c. state that cannot be read counts as 'still being judged': refused, nothing touched"
+reset; stage_everything
+printf 'console=ttyS0 postupdate\n' > "$work/cmdline"
+mkdir "$verdict"
+status=$(run)
+[ "$status" -eq 4 ] && ok "a verdict mark that is not a file: exits 4" || bad "exit status $status"
+armed && [ -f "$overlay/staged-firmware" ] && ok "nextboot and the note are as they were" || bad "something was touched"
+reset; stage_everything
+printf 'kept\n' > "$verdict"
+rm -f "$work/cmdline"
+status=$(run)
+[ "$status" -eq 4 ] && ok "a command line that cannot be read: exits 4" || bad "exit status $status"
+armed && [ -f "$overlay/staged-firmware" ] && ok "nextboot and the note are as they were" || bad "something was touched"
+reset; stage_everything
+printf 'console=ttyS0 postupdate\n' > "$work/cmdline"
+printf 'kept\n' > "$verdict"
+chmod 000 "$verdict_dir"
+if [ -r "$verdict" ]; then
+	ok "(skipped: this user can read through a mode 000 directory)"
+else
+	status=$(run)
+	[ "$status" -eq 4 ] && ok "a verdict mark in a directory that cannot be searched: exits 4" || bad "exit status $status"
+fi
+chmod u+rwx "$verdict_dir"
+armed && [ -f "$overlay/staged-firmware" ] && ok "nextboot and the note are as they were" || bad "something was touched"
 
 echo "8. a normal boot whose command line says postupdate but has no staged note"
 reset

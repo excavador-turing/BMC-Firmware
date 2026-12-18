@@ -13,6 +13,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **An update staged after a promotion can be cancelled without a reboot.**
+  `osunstage` (and with it "Cancel staged update" and `tpi firmware unstage`)
+  refused with status 4, "the new firmware is being checked", whenever the
+  kernel command line said `postupdate` and a staged note existed. The
+  command line does not change when `S99postupdate` promotes the image, so on
+  a board that had just been updated and not rebooted since, an update staged
+  next could not be cancelled until a reboot, and that reboot booted it. The
+  gate now writes `/run/postupdate-verdict` once it has kept the image, and
+  `osunstage` refuses only while `postupdate` is on the command line and that
+  file is absent. If either cannot be read, it still refuses. The mark lives
+  on a tmpfs, so every boot starts without one. The suites cover the
+  promoted, pending and unreadable cases, and the mutation step now checks
+  that a gate which never writes the mark, or an `osunstage` that ignores it,
+  is caught.
+
 ## [v2.62.1] — 2026-12-18
 
 Pins **bmcd 2.52.1** (v2.62.0 had 2.52.0). BMC-UI 4.10.0, tpi 2.1.0, Linux

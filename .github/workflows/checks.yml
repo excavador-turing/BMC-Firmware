@@ -120,6 +120,21 @@ jobs:
           mutate 's|if \[ "$(nextboot_state)" != unset \]; then|if false; then|' \
                  'notes are discarded even while nextboot is armed'
 
+          # The verdict mark osunstage waits for. Dropping a write leaves a
+          # board that cannot cancel an update staged after that promotion;
+          # writing it for a rejected image tells osunstage a verdict was given
+          # when the gate is about to reboot.
+          mutate '/^\t\trecord_running_image$/{n;s|^\t\tmark_verdict$|\t\ttrue|}' \
+                 'a boot already on rootfs never writes the verdict mark'
+          mutate '/^\tif health_ok; then$/{n;n;s|^\t\tmark_verdict$|\t\ttrue|}' \
+                 'a promotion never writes the verdict mark'
+          mutate '/promoting anyway/{n;n;s|^\t\tmark_verdict$|\t\ttrue|}' \
+                 'a forced promotion never writes the verdict mark'
+          mutate 's|^\trollback$|\tmark_verdict\n\trollback|' \
+                 'a rejected image writes the verdict mark'
+          mutate 's|^VERDICT_MARK=/run/postupdate-verdict$|VERDICT_MARK=/run/postupdate-verdicts|' \
+                 'the gate writes a different file from the one osunstage reads'
+
           # The stager is the other half of the safeguard: a gate that asks is
           # worthless if the note it reads always says "answered", or never
           # says anything.
@@ -253,6 +268,33 @@ jobs:
             fi
           done
           cp /tmp/kexec.orig "$kexec"
+
+          # The cancel guard. A refusal that never fires pulls the staged note
+          # from under a gate that is still judging; one that always fires
+          # (the command line says postupdate for the whole boot) is the bug
+          # this suite was extended for; and a state that cannot be read has to
+          # count as "still being judged".
+          osunstage=tp2bmc/board/tp2bmc/overlay/sbin/osunstage
+          cp "$osunstage" /tmp/osunstage.orig
+          trap 'cp /tmp/gate.orig "$gate"; cp /tmp/updater.orig "$updater"; cp /tmp/stager.orig "$stager"; cp /tmp/osupdate.orig "$osupdate"; cp /tmp/kexec.orig "$kexec"; cp /tmp/osunstage.orig "$osunstage"' EXIT
+          for m in 's|^if verdict_pending && \[ -f "$STAGED_NOTE" \]; then$|if false; then|' \
+                   's|^\t\[ -f "$VERDICT_MARK" \] && return 1$|\ttrue|' \
+                   's|^\treturn 0$|\treturn 1|' \
+                   's|^\t\t\*) return 0 ;;$|\t\t*) return 1 ;;|' \
+                   's|\[ -f "$VERDICT_MARK" \]|[ -e "$VERDICT_MARK" ]|'; do
+            cp /tmp/osunstage.orig "$osunstage"
+            sed -i "$m" "$osunstage"
+            if cmp -s /tmp/osunstage.orig "$osunstage"; then
+              echo "MUTATION DID NOT APPLY: $m"
+              fails=$((fails + 1))
+            elif dash tests/osunstage.sh >/dev/null 2>&1; then
+              echo "NOT CAUGHT: osunstage mutation $m"
+              fails=$((fails + 1))
+            else
+              echo "caught: osunstage mutation $m"
+            fi
+          done
+          cp /tmp/osunstage.orig "$osunstage"
 
           [ "$fails" -eq 0 ]
 
