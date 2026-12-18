@@ -146,6 +146,15 @@ GATEWAY_NOTE=/mnt/overlay/staged-gateway
 # that is mid-write, which has notes on disk and has not armed nextboot yet.
 STAGE_LOCK=/run/firmware-stage.lock
 
+# Written once this script has given its verdict on a tentative boot and kept
+# the image (a promotion, or nothing left to promote). `postupdate` stays on
+# the kernel command line until the next reboot, so the command line alone
+# cannot tell "being judged" from "judged, and promoted": /sbin/osunstage reads
+# this file to know the difference, and refuses to cancel only while it is
+# absent. On /run, a tmpfs, so it never outlives the boot it describes. A
+# rejected image never writes it: the gate reboots right after.
+VERDICT_MARK=/run/postupdate-verdict
+
 # Which image was running the last time THIS firmware booted normally or
 # promoted itself: IMAGE=<volume id>:<data_bytes> of the volume named "rootfs",
 # plus the version for a human reader. Read on a tentative boot to decide
@@ -818,6 +827,21 @@ drop_unarmed_notes() {
 	fi
 }
 
+#
+# mark_verdict
+#
+# Says, for /sbin/osunstage, that the tentative boot has been decided and the
+# image kept. Called after the promotion has finished (the rename done, the
+# staged note cleared), never before: until then a cancel would pull the note
+# out from under the gate. Never fatal; if it cannot be written, osunstage
+# keeps refusing until the next reboot, which is the safe direction.
+#
+mark_verdict() {
+	{ printf 'kept\n' >"$VERDICT_MARK"; } 2>/dev/null \
+		|| log "could not write $VERDICT_MARK; a staged update cannot be cancelled until the next reboot"
+	return 0
+}
+
 start() {
 	drop_stale_notes
 
@@ -831,12 +855,14 @@ start() {
 	if [ "$(ubi_block_name)" = "$ROOTFS_PRIMARY" ]; then
 		drop_unarmed_notes
 		record_running_image
+		mark_verdict
 		return 0
 	fi
 
 	log "tentative boot; checking this image before making it permanent"
 	if health_ok; then
 		postupdate
+		mark_verdict
 		return 0
 	fi
 
@@ -846,6 +872,7 @@ start() {
 	if ! ubi_exists "$ROOTFS_PRIMARY"; then
 		log "no $ROOTFS_PRIMARY volume to fall back to; promoting anyway"
 		postupdate
+		mark_verdict
 		return 0
 	fi
 
@@ -856,5 +883,6 @@ case "$1" in
 	start)
 		start;;
 	force)
-		postupdate;;
+		postupdate
+		mark_verdict;;
 esac

@@ -67,6 +67,15 @@ RUNNING_IMAGE_NOTE="$WORK/running-image"
 # shellcheck disable=SC2034
 UBI_SYS="$WORK/sys-ubi"
 
+# The mark /sbin/osunstage reads to tell "being judged" from "judged and
+# promoted". The default the gate ships is kept for the contract check against
+# osunstage's own, then the path is redirected like the others.
+OSUNSTAGE=${OSUNSTAGE:-tp2bmc/board/tp2bmc/overlay/sbin/osunstage}
+SHIPPED_VERDICT_MARK=$VERDICT_MARK
+# Read by the sourced gate, which shellcheck cannot see.
+# shellcheck disable=SC2034
+VERDICT_MARK="$WORK/postupdate-verdict"
+
 # The stager writes what the gate reads, so the harness runs it too, against
 # stubs of `ip` and `ping` and a scratch note.
 STAGER=${STAGER:-tp2bmc/board/tp2bmc/overlay/sbin/stage-gateway-note}
@@ -553,12 +562,14 @@ assert 'both notes are gone once the lock is free' no_notes_left
 # start(), the whole decision tree. The volume functions read /sys, which a CI
 # runner does not have, and rollback/postupdate reboot and rename; the harness
 # replaces those four and runs everything else for real.
-ubi_exists() { return 0; }
+STUB_NO_PRIMARY=0
+ubi_exists() { [ "$STUB_NO_PRIMARY" = 1 ] && [ "$1" = rootfs ] && return 1; return 0; }
 ubi_block_name() { echo "$STUB_BLOCK"; }
 rollback() { ROLLED=1; }
 postupdate() { PROMOTED=1; }
 run_start() {
 	ROLLED=0; PROMOTED=0
+	rm -f "$VERDICT_MARK"
 	: >"$LOGFILE"
 	start >/dev/null 2>&1
 }
@@ -588,11 +599,13 @@ GATE_NOTES=1'
 run_start
 assert 'a tentative boot with its notes: promoted' [ "$PROMOTED" = 1 ]
 assert 'and its notes were not touched by the stale-note rule' notes_exist
+assert 'and the verdict mark is written, which is what lets osunstage cancel a later staging' [ -f "$VERDICT_MARK" ]
 
 no_note
 run_start
 assert 'a tentative boot with no staged note: rolled back, not promoted' [ "$ROLLED$PROMOTED" = 10 ]
 assert 'and the log says why' wrote 'FAILED: no staged note on a tentative boot'
+assert 'and no verdict mark is written for a rejected image' [ ! -e "$VERDICT_MARK" ]
 
 note_says 'VERSION=v2.57.0
 GATE_NOTES=1'
@@ -621,6 +634,51 @@ stub_curl empty
 run_start
 assert 'a tentative boot from stock with broken /metrics: rolled back' [ "$ROLLED$PROMOTED" = 10 ]
 stub_curl ok
+
+# --- the verdict mark: what lets osunstage cancel after a promotion --------
+# `postupdate` stays on the kernel command line after the promotion, so
+# osunstage cannot read "being judged" from it. The gate writes the mark when
+# it keeps the image, on each of the three ways it can, and on no other.
+echo 'quiet postupdate' >"$PROC_CMDLINE"; STUB_BLOCK=rootfs
+stage_two_notes; stub_printenv unset
+run_start
+assert 'postupdate on the command line but already on rootfs: nothing to judge, mark written' [ -f "$VERDICT_MARK" ]
+
+echo 'quiet postupdate' >"$PROC_CMDLINE"; STUB_BLOCK=rootfs_new
+fork_was_running; no_note; no_gateway_note
+stub_curl empty; STUB_NO_PRIMARY=1
+run_start
+assert 'a failed image with no rootfs to fall back to is promoted anyway' [ "$PROMOTED" = 1 ]
+assert 'and the mark is written for that too' [ -f "$VERDICT_MARK" ]
+STUB_NO_PRIMARY=0
+run_start
+assert 'the same image with a rootfs to fall back to is rolled back' [ "$ROLLED$PROMOTED" = 10 ]
+assert 'and it writes no mark' [ ! -e "$VERDICT_MARK" ]
+stub_curl ok
+
+echo 'quiet splash' >"$PROC_CMDLINE"; STUB_BLOCK=rootfs
+stage_two_notes; stub_printenv unset
+run_start
+assert 'a normal boot writes no mark: there is nothing to judge, and osunstage ignores it' [ ! -e "$VERDICT_MARK" ]
+
+# A mark that cannot be written is not fatal and not silent; osunstage then
+# keeps refusing until the next reboot, which is the safe direction.
+echo 'quiet postupdate' >"$PROC_CMDLINE"; STUB_BLOCK=rootfs_new
+stage_two_notes; stub_printenv unset
+note_says 'VERSION=v2.57.0
+GATE_NOTES=1'
+saved_mark=$VERDICT_MARK
+VERDICT_MARK="$WORK/no-run/postupdate-verdict"
+run_start
+assert 'an unwritable mark does not stop the promotion' [ "$PROMOTED" = 1 ]
+assert 'and the log says so' wrote 'could not write'
+VERDICT_MARK=$saved_mark
+
+# The two scripts name the same file. If they drifted, osunstage would wait for
+# a mark nothing writes.
+osunstage_mark=$(sed -n 's/^VERDICT_MARK=\${VERDICT_MARK:-\(.*\)}$/\1/p' "$OSUNSTAGE")
+assert 'osunstage names a mark' [ -n "$osunstage_mark" ]
+assert 'and it is the file the gate writes' [ "$osunstage_mark" = "$SHIPPED_VERDICT_MARK" ]
 
 # --- the marker: written by a normal boot, never by a tentative one --------
 # What makes the cases above possible. A normal boot of this firmware records

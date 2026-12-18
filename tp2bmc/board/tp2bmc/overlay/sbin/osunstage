@@ -27,6 +27,9 @@
 # Refused (exit status 4) while a tentative boot is being judged: the new
 # image is up, the gate is waiting on it, and removing the staged note under
 # the gate would make it reject an image that is working. Wait for the verdict.
+# "Being judged" ends when the gate writes its verdict mark, not when the
+# kernel command line stops saying `postupdate` (it never does before the next
+# reboot): an update staged after a promotion can be cancelled at once.
 #
 # bmcd runs this for `opt=set&type=firmware_unstage`, holding the lock itself
 # and exporting STAGE_LOCK_HELD=1, as it does for tpi-selfupdate.
@@ -38,6 +41,9 @@ STAGE_LOCK=${STAGE_LOCK:-/run/firmware-stage.lock}
 STAGED_NOTE=${STAGED_NOTE:-/mnt/overlay/staged-firmware}
 GATEWAY_NOTE=${GATEWAY_NOTE:-/mnt/overlay/staged-gateway}
 PROC_CMDLINE=${PROC_CMDLINE:-/proc/cmdline}
+# Written by S99postupdate when it has kept the tentative image (same path
+# there; tests/gate.sh holds the two together).
+VERDICT_MARK=${VERDICT_MARK:-/run/postupdate-verdict}
 
 # The directories a stager may have left files in. The names are the ones
 # tpi-selfupdate (`.tp2-bmc-firmware-ota-*`) and bmcd's upload worker
@@ -74,11 +80,37 @@ note_version() {
 	sed -n 's/^VERSION=//p' "$STAGED_NOTE" 2>/dev/null | head -1 | tr -d '\r'
 }
 
+#
+# verdict_pending
+#
+# True while a tentative boot is being judged: the kernel was started for one
+# (`postupdate` on its command line) and S99postupdate has not yet written
+# $VERDICT_MARK. The command line alone is not enough, because it keeps saying
+# `postupdate` after the gate has promoted, until the next reboot; an update
+# staged in that stretch is not being judged by anything and may be cancelled.
+#
+# Fails safe: a command line that cannot be read, or a mark that cannot be
+# seen (absent, not a file, in a directory this user cannot search), counts as
+# pending. grep says 1 for "no match" and 2 for an error.
+#
+verdict_pending() {
+	rc=0
+	grep -q 'postupdate' "$PROC_CMDLINE" 2>/dev/null || rc=$?
+	case "$rc" in
+		0) ;;
+		1) return 1 ;;
+		*) return 0 ;;
+	esac
+	[ -f "$VERDICT_MARK" ] && return 1
+	return 0
+}
+
 take_stage_lock
 
 # A tentative boot is in progress when the kernel was started for one and the
-# gate has not yet decided: it removes the staged note when it does.
-if grep -q 'postupdate' "$PROC_CMDLINE" 2>/dev/null && [ -f "$STAGED_NOTE" ]; then
+# gate has not yet decided: it removes the staged note when it does, and writes
+# $VERDICT_MARK when it keeps the image.
+if verdict_pending && [ -f "$STAGED_NOTE" ]; then
 	log "the new firmware is being checked; wait for the verdict before cancelling"
 	exit "$EX_TENTATIVE"
 fi
