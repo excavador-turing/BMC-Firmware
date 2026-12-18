@@ -10,6 +10,14 @@
 # 9815f9cb190773112439b8979222f45ee79124f15ace2d29c5484141be679f65,
 # rust-bin 1.98.1 vendored
 # 84b9825371b085cea0f21ef03efd50893cfb16c0806cecb98c3700d605b44b9c.
+# TO GET THE LINE FOR A NEW PIN: run `just bmcd-hash` BEFORE the first push. It
+# measures the sum in the container CI builds in (scripts/bmcd-hash.sh) and
+# prints the line; paste it under a comment for the release, so the pull
+# request is green on its first run. Fallback, only when that recipe cannot
+# run (no toolchain image exists yet for the current toolchain id): put an
+# all-zero line for the new archive name here, push, let the first CI run fail
+# with "has wrong sha256 hash: expected 000..., got <sum>", and paste the sum.
+#
 # Recompute after any Rust bump, from a tree re-extracted AFTER the bump --
 # buildroot_patches/ are applied at extract time, so a tree extracted
 # before the patch changed still carries the old toolchain and produces the

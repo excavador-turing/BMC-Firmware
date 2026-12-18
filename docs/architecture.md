@@ -187,9 +187,18 @@ placement as SQU-185.
 ## When you change something
 
 - **A bmcd change reaches a board only through a pin bump.** Recompute the
-  vendored archive's hash inside the build container, from a tree with **no
-  `local.mk`**: the hash is toolchain-dependent, and one computed with an
-  override in place describes your workstation.
+  vendored archive's hash with `just bmcd-hash`, **before the first push**. It
+  runs `make bmcd-source` in the prebuilt toolchain image CI builds in
+  (`ghcr.io/<owner>/bmc-toolchain:tc-<id>`, named by `scripts/toolchain-id.sh`),
+  from a fresh Buildroot with **no `local.mk`** and no earlier download: the
+  hash is toolchain-dependent, and one computed with an override or a stale
+  archive in place describes your workstation. It prints the `bmcd.hash` line;
+  paste it under a comment for the release. The pull request then builds green
+  on its first run instead of failing at `bmcd` with `has wrong sha256 hash`.
+  If no image exists for the current toolchain id (a toolchain input just
+  changed and CI has not pushed the new image) the recipe stops and says so;
+  the fallback is the old way: push with an all-zero placeholder line, let the
+  first run fail, and paste the `got:` sum it reports.
 - **A new listener is a change to the gate**: `S99postupdate` and
   `tests/gate.sh`, where the expected port is a literal so the test cannot
   follow the script it checks. Then the scrape and the network policy on the
@@ -212,8 +221,9 @@ release is not done until each has moved or been checked. Written down on
 2. **BMC-UI** — `npm ci` first, `tsc`/`eslint`/`prettier`, the screens and
    typing gates, changelog (the site reads it), tag; download the asset and
    sum the bytes yourself, with the release's `SHA256SUMS` as the cross-check.
-3. **this repository** — pins, hashes (bmcd's vendored archive from a
-   placeholder line and `make bmcd-source`'s `got:`), changelog,
+3. **this repository** — pins, hashes (bmcd's vendored archive: `just
+   bmcd-hash` before the first push; only if it cannot run, a placeholder line
+   and the `got:` of CI's first run), changelog,
    `tests/pins-are-current.sh`, tag; stage on both boards.
 4. **the boards** — leadership off the board's control-plane node, board B,
    the gate (every module's uptime grew, version, promoted, address kept),
