@@ -400,10 +400,16 @@ jobs:
           echo "this checkout:        $want"
           if [ "$have" = "$want" ]; then
             echo "same toolchain; the vendored archives are kept"
-          elif compgen -G 'dl/*-cargo2.tar.gz' > /dev/null; then
+          # Buildroot keeps a download in a directory named for its package:
+          # dl/bmcd/bmcd-<commit>-cargo2.tar.gz, dl/tpi/..., dl/bmc_installer/...
+          # (listed from the dl/ of run 50382366642, 2026-12-18). The pattern
+          # here used to be dl/*-cargo2.tar.gz, which matches none of them, so
+          # this step never dropped anything. find at depth 2 covers the
+          # per-package directories and, harmlessly, a top-level file.
+          elif [ -n "$(find dl -maxdepth 2 -name '*-cargo2.tar.gz' 2>/dev/null)" ]; then
             echo "different toolchain; re-vendoring these:"
-            ls -1 dl/*-cargo2.tar.gz
-            rm -f dl/*-cargo2.tar.gz
+            find dl -maxdepth 2 -name '*-cargo2.tar.gz' | sort
+            find dl -maxdepth 2 -name '*-cargo2.tar.gz' -delete
           else
             echo "no vendored archives in the restored cache; nothing to drop"
           fi

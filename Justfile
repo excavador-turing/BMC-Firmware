@@ -13,6 +13,10 @@
 image_tag := "buildroot_local:latest"
 release := "local"
 
+# The registry path of the prebuilt toolchain image; build.yml builds the
+# same name from `github.repository_owner`. Used by `bmcd-hash`.
+toolchain_image := "ghcr.io/excavador-turing/bmc-toolchain"
+
 # UBI slot the image is written into: 370 LEBs of 126976 B. genimage.cfg
 # calls the same number 45880K, and osupdate's NEWVOL_LEBS must agree.
 slot_bytes := "46981120"
@@ -61,6 +65,59 @@ kernel: container
 # A shell in the build container, at the repo root.
 shell: container
     {{_docker}} bash
+
+# Measured BEFORE the first push, so a release pull request is green on its
+# first run. Prints the line; it does not write bmcd.hash (the line goes under
+# its own comment for the release, replacing the zero placeholder, and that
+# comment is yours to write).
+#
+# The sum depends on the Rust toolchain, so this does not use `container`
+# (a local build of ./Dockerfile): it runs in the image CI builds in, the
+# prebuilt toolchain image the `toolchain` job of build.yml names with
+# scripts/toolchain-id.sh -- the same id, from the same script. Public and
+# pulled anonymously, as CI pulls it. If no image exists for the current id
+# (a toolchain input changed and no CI run has pushed the new image yet) this
+# stops and does not build one; push the pull request with the placeholder
+# and paste the sum CI reports, as before.
+#
+# Runs as your uid like the other recipes; CI runs as root. The archive is
+# repacked with fixed owner and mtime, so that does not reach the sum.
+# Everything it makes is gitignored (buildroot-bmcd-hash*) and the build tree
+# is removed again; the Rust download is kept for the next run.
+#
+# The bmcd.hash line for the bmcd commit bmcd.mk pins, measured in CI's container.
+bmcd-hash:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    id=$(sh scripts/toolchain-id.sh)
+    image="{{toolchain_image}}:tc-${id}"
+    if ! docker image inspect "$image" > /dev/null 2>&1; then
+        echo "bmcd-hash: pulling $image" >&2
+        if ! docker pull --quiet "$image" > /dev/null; then
+            {
+                echo "bmcd-hash: cannot pull $image"
+                echo "  Either docker or the registry is unreachable, or no image exists for"
+                echo "  toolchain id $id yet: CI's \`toolchain\` job pushes it on the first run"
+                echo "  after a toolchain input changed (scripts/toolchain-id.sh lists them)."
+                echo "  This recipe does not build the toolchain. Fallback: push the pull"
+                echo "  request with the all-zero placeholder in bmcd.hash and paste the 'got'"
+                echo "  sum from the first CI run."
+            } >&2
+            exit 1
+        fi
+    fi
+    mkdir -p .home
+    line=$(docker run --rm -v "$PWD:/work" -w /work --user "$(id -u):$(id -g)" \
+        -e HOME=/work/.home -e BR2_DL_DIR=/work/buildroot-bmcd-hash-dl \
+        "$image" bash /work/scripts/bmcd-hash.sh)
+    {
+        echo
+        echo "Measured in $image."
+        echo "Put this line in tp2bmc/package/bmcd/bmcd.hash, under a comment for the release"
+        echo "(replace the all-zero placeholder if there is one), before the first push:"
+        echo
+    } >&2
+    echo "$line"
 
 # The number the build is judged by. CI fails at 90 %; this only reports.
 size:
