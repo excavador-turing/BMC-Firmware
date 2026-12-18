@@ -13,6 +13,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.62.1] — 2026-12-18
+
+Pins **bmcd 2.52.1** (v2.62.0 had 2.52.0). BMC-UI 4.10.0, tpi 2.1.0, Linux
+6.18.67 and Buildroot 2025.02.20 are unchanged. A patch release.
+
+Thank you, Ed Marshall ([@logic](https://github.com/logic)), for finding and
+fixing the lost certificate chain
+([bmcd#106](https://github.com/excavador-turing/bmcd/pull/106)).
+
+### Fixed
+
+- **A certificate installed with its chain keeps that chain after a reboot.**
+  Installing a CA-issued certificate (Let's Encrypt, for example) with its
+  intermediates served the whole chain straight away and saved all of it, but
+  bmcd read back only the first certificate when it started. After any reboot
+  of the BMC the board served its certificate with no intermediate, and
+  clients that do not fetch intermediates themselves (curl, `tpi`, most
+  libraries) refused the connection. bmcd now loads the whole chain at
+  startup, and when the board goes back to its own certificate. Nothing needs
+  doing after the update: the saved file already holds the chain.
+
+### Security
+
+- **bmcd's `serde_json` is 1.0.157, from 1.0.154**
+  ([bmcd#107](https://github.com/excavador-turing/bmcd/pull/107)). Three
+  advisories against the older version, among them a stack overflow when
+  parsing untrusted input
+  ([RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659)).
+  bmcd parses the JSON bodies of API requests with it.
+
 ## [v2.62.0] — 2026-12-18
 
 A firmware update, and its rollback, are now kexecs like any other reboot of
@@ -2751,7 +2781,8 @@ it comes back.
   drives the fan from it instead of a fixed persisted speed.
 - `SHA256SUMS` published per release and verified on download.
 
-[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.62.0...hive
+[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.62.1...hive
+[v2.62.1]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.62.1
 [v2.62.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.62.0
 [v2.61.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.61.0
 [v2.60.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.60.0

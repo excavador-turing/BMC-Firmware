@@ -319,3 +319,10 @@ sha256  f4c3de2ea94ff5662ef810728905a21d53b36198bd662933ee8bbff6bface754  bmcd-1
 # Measured 2026-12-06: the PR build in CI's own container (run 47689039356),
 # against a placeholder line, reported got 0e107913; this is that value.
 sha256  0e1079132157d3c3085dc90020464a42ebc57735dec818126de276974410f75f  bmcd-189c4163da30c96fbd974128c6d79c96e339d883-cargo2.tar.gz
+#
+# 2.52.1 (11376671, tag v2.52.1), from 2.52.0. An installed certificate keeps
+# its chain across a restart (bmcd#106, by @logic); serde_json 1.0.157
+# (bmcd#107, RUSTSEC-2026-0649, -0650, -0659).
+#
+# Measured by CI's own container (run 50283501007).
+sha256  473b8dfe4fc722b11c9f3f5d522581c010ac03deed12d4fd6ba1826a5e3d1b67  bmcd-11376671434292c71ddecbbe2a47c35c145b797c-cargo2.tar.gz
