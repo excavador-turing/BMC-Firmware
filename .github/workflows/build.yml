@@ -251,6 +251,22 @@ jobs:
       # then the build image is built here and the toolchain from source.
       TOOLCHAIN_IMAGE: ${{ needs.toolchain.outputs.image }}
       RUST_LOG: ${{ inputs.logLevel }}
+      # Whether this run may SAVE caches (restoring is always allowed).
+      #
+      # A cache is readable only from the scope that wrote it and from the
+      # default branch's. A fork's pull request saves ~3.1 GB into
+      # refs/pull/N/merge and a tag run ~2.5 GB into refs/tags/vX, and
+      # nothing else ever reads either: the next run of either kind starts
+      # from the hive scope anyway. Measured 2026-12-18: the repository sat
+      # at 10.98 GB of its 10 GB limit, so those writes evicted, least
+      # recently used first, the one scope every run does read -- and the
+      # next own build ran cold, 33-36 min against 11-12 warm.
+      #
+      # So only a branch run, an own pull request, a schedule and a manual
+      # dispatch save. The pull-request comparison is the same null-safe name
+      # comparison the toolchain job uses, and for the same reason: on a push
+      # there is no pull_request to read.
+      SAVE_CACHE: ${{ github.ref_type != 'tag' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
 
     # Actions are pinned by commit (the moving tag is in the comment):
     # a retagged action cannot change what runs with `contents: write`.
@@ -382,7 +398,8 @@ jobs:
           tags: buildroot_local:latest
           load: true
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # The layer cache is a cache too: not written from a tag or a fork.
+          cache-to: ${{ env.SAVE_CACHE == 'true' && 'type=gha,mode=max' || '' }}
           push: false
         env:
           DOCKER_BUILD_SUMMARY: false
@@ -429,31 +446,41 @@ jobs:
       # open: Permission denied` on dl/br-cargo-home/... -- while reporting
       # the step green. Hand both trees back before saving.
       - name: make the caches readable by the runner
-        if: always()
+        if: always() && env.SAVE_CACHE == 'true'
         run: sudo chown -R "$(id -u):$(id -g)" dl .ccache .sccache 2>/dev/null || true
 
       - name: note which Rust toolchain this dl/ was vendored under
-        if: always()
+        if: always() && env.SAVE_CACHE == 'true'
         run: echo "$VENDORED_UNDER" > dl/.vendored-under
 
-      # Save both caches even when the build failed: the three failed runs
-      # of 2026-09-06 each re-downloaded 0.7 GB and rebuilt the toolchain.
+      # Only a run in a scope somebody reads saves (SAVE_CACHE, above).
+      #
+      # The downloads are saved even when the build failed: the three failed
+      # runs of 2026-09-06 each re-downloaded 0.7 GB, and a download is the
+      # same bytes whatever happens after it.
+      #
+      # ccache and sccache are saved only when the build SUCCEEDED. Their key
+      # is unique per run and restore-keys take the NEWEST, so a build that
+      # died early saves a nearly empty cache that the next run then restores
+      # instead of the full one (an 18 MB ccache, once). A late failure loses
+      # a warm cache with it; that costs one cold build, and the schedule
+      # (on: schedule) refreshes the hive scope regardless.
       - name: save Buildroot downloads
-        if: always() && steps.dl.outputs.cache-hit != 'true'
+        if: always() && env.SAVE_CACHE == 'true' && steps.dl.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dl
           key: ${{ steps.dl.outputs.cache-primary-key }}
 
       - name: save ccache
-        if: always()
+        if: success() && env.SAVE_CACHE == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: br-ccache-${{ github.run_id }}
 
       - name: save sccache
-        if: always()
+        if: success() && env.SAVE_CACHE == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .sccache
