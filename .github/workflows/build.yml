@@ -66,11 +66,22 @@ jobs:
   # nothing checked, and every push to `hive` cost two hours whether or not it
   # could change a byte of the image.
   #
-  # Fails OPEN in every uncertain case -- a tag, a workflow_dispatch, a pull
-  # request, a new branch, a force push, an unreadable diff -- because a build
+  # Fails OPEN in every uncertain case -- a tag, a workflow_dispatch, a
+  # schedule, a new branch, a force push, an unreadable diff -- because a build
   # that runs needlessly costs time, and one that is skipped wrongly ships an
   # untested image. Tags always build, so a release can never be skipped by
   # this, whatever it decides.
+  #
+  # A pull request is judged too, on base...head: a docs-only one did a full
+  # 10-13 min build, because the gate used to let every pull request through.
+  # The decision is in scripts/build-gate.sh so tests/build-gate.sh (run by
+  # checks.yml, mutation-checked there) can exercise every branch of it.
+  #
+  # This is a JOB that says "no", not a `paths:` filter on the workflow, on
+  # purpose: a workflow a path filter skipped never reports its checks, and a
+  # required check that never reports blocks the merge; a job skipped by its
+  # `if` counts as passing. (No branch protection or ruleset requires a check
+  # on this repository today, 2026-12-18; this keeps it safe if one is added.)
   gate:
     name: is a build needed
     runs-on: ubuntu-latest
@@ -83,31 +94,24 @@ jobs:
 
       - id: decide
         env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          set -eu
-          decide() {
-            printf 'build=%s\n' "$1" >> "$GITHUB_OUTPUT"
-            printf '%s: %s\n' "$1" "$2" >> "$GITHUB_STEP_SUMMARY"
-            echo "$1: $2"
-            exit 0
-          }
-          [ "${{ github.event_name }}" = "push" ] || decide true "not a push"
-          case "${{ github.ref }}" in refs/tags/*) decide true "a tag always builds";; esac
-          case "$BEFORE" in ""|0000000000000000000000000000000000000000)
-            decide true "no previous commit to compare against";; esac
-          changed=$(git diff --name-only "$BEFORE" "${{ github.sha }}") \
-            || decide true "could not read the diff"
-          [ -n "$changed" ] || decide true "empty diff"
-          # Anything NOT matching these can change the image, so it builds.
-          relevant=$(printf '%s\n' "$changed" | grep -vE \
-            '^(dashboards/|tests/|\.github/workflows/checks\.yml$|.*\.md$|LICENSE$)' || true)
-          if [ -z "$relevant" ]; then
-            decide false "nothing changed that reaches the board"
-          fi
-          echo "these can change the image:"
-          printf '  %s\n' $relevant
-          decide true "$(printf '%s\n' "$relevant" | wc -l) path(s) reach the board"
+          set -u
+          # The script exits 0 and prints "true: why" or "false: why". If it
+          # cannot even do that, the gate is not a reason to skip a build.
+          verdict=$(sh scripts/build-gate.sh) || verdict="true: the gate script failed"
+          case "$verdict" in
+            true:*|false:*) ;;
+            *) verdict="true: the gate script answered '$verdict'" ;;
+          esac
+          printf 'build=%s\n' "${verdict%%:*}" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          echo "$verdict"
 
   # The rule: a release ships the latest bmcd, BMC-UI and tpi.
   #
