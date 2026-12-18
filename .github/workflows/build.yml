@@ -31,8 +31,28 @@ on:
     branches: ["hive"]
     tags: ["v*"]
 
+  # Keeps the hive cache scope alive. Every run reads that scope (an own or a
+  # fork's pull request, and a tag, which can read no other), and GitHub
+  # evicts a cache nobody has restored for 7 days. Nothing was refreshing it:
+  # a release commit on hive is cancelled by its tag run (below), and the
+  # other pushes to hive are docs-only and gated off, so a quiet fortnight
+  # ended in a cold build (33-36 min against 11-12 warm). A scheduled run
+  # always builds (the gate lets it through) and, being on the default
+  # branch, saves into that scope. Tuesday and Friday: the longest gap is
+  # four days, inside the seven. Off the hour, where the runners are busy.
+  schedule:
+    - cron: "17 3 * * 2,5"
+
 # One build per commit: group by SHA, and let a tag run replace a branch run
 # that is already building the same tree.
+#
+# That cancels the push-to-hive run of a release commit, the one run that
+# would have refreshed the hive cache with the release's objects. Kept on
+# purpose: the alternative (a group per ref type) runs the same tree twice at
+# once, the waste the comment on `push:` above measured, and the tag run could
+# not use what the branch run was still compiling. The schedule is what
+# refreshes the scope now, at most four days late, and a tag run reads a
+# scope that old warm.
 concurrency:
   group: build-${{ github.sha }}
   cancel-in-progress: ${{ github.ref_type == 'tag' }}
