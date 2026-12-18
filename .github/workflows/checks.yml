@@ -54,6 +54,7 @@ jobs:
           dash tests/osunstage.sh
           dash tests/mdev-tpi-msd-symlink.sh
           dash tests/kexec-reboot.sh
+          dash tests/build-gate.sh
 
       - name: contract tests (busybox ash, as on the board)
         run: |
@@ -65,6 +66,7 @@ jobs:
           busybox ash tests/osunstage.sh
           busybox ash tests/mdev-tpi-msd-symlink.sh
           busybox ash tests/kexec-reboot.sh
+          busybox ash tests/build-gate.sh
 
       # The gate is only as good as its ability to say no. If a mutation that
       # removes a rejection still passes the suite, the suite is decorative.
@@ -254,6 +256,42 @@ jobs:
 
           [ "$fails" -eq 0 ]
 
+      # The build gate (scripts/build-gate.sh, which build.yml's `gate` job
+      # runs) decides whether a push or a pull request is built at all. A gate
+      # that always says "build" costs minutes; one that says "skip" at the
+      # wrong moment ships an image nobody built. Remove each rule in turn: the
+      # suite has to notice.
+      - name: the suites must catch a build gate that cannot decide
+        run: |
+          set -eu
+          bg=scripts/build-gate.sh
+          cp "$bg" /tmp/build-gate.orig
+          trap 'cp /tmp/build-gate.orig "$bg"' EXIT
+
+          fails=0
+          for m in 's|if \[ -z "$relevant" \]; then|if false; then|' \
+                   's|if \[ -z "$relevant" \]; then|if true; then|' \
+                   's|"$PR_BASE...$PR_HEAD"|"$PR_BASE" "$PR_HEAD"|' \
+                   's|refs/tags/\*) decide true "a tag always builds";;|refs/tags/*) :;;|' \
+                   's|\[ -n "$changed" \] \|\| decide true "empty diff"|:|' \
+                   's|\[ -n "$PR_BASE" \] && \[ -n "$PR_HEAD" \] \\$|true \\|' \
+                   's|decide true "not a push or a pull request|decide false "not a push or a pull request|'; do
+            cp /tmp/build-gate.orig "$bg"
+            sed -i "$m" "$bg"
+            if cmp -s /tmp/build-gate.orig "$bg"; then
+              echo "MUTATION DID NOT APPLY: $m"
+              fails=$((fails + 1))
+            elif dash tests/build-gate.sh >/dev/null 2>&1; then
+              echo "NOT CAUGHT: build gate mutation $m"
+              fails=$((fails + 1))
+            else
+              echo "caught: build gate mutation $m"
+            fi
+          done
+          cp /tmp/build-gate.orig "$bg"
+
+          [ "$fails" -eq 0 ]
+
   shell:
     name: shellcheck
     runs-on: ubuntu-latest
@@ -284,6 +322,8 @@ jobs:
         run: |
           set -eu
           shellcheck --shell=busybox --severity=warning \
+            scripts/build-gate.sh \
+            tests/build-gate.sh \
             tests/gate.sh \
             tests/lag-parts.sh \
             tests/dashboard.sh \

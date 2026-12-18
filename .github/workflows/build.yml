@@ -31,8 +31,28 @@ on:
     branches: ["hive"]
     tags: ["v*"]
 
+  # Keeps the hive cache scope alive. Every run reads that scope (an own or a
+  # fork's pull request, and a tag, which can read no other), and GitHub
+  # evicts a cache nobody has restored for 7 days. Nothing was refreshing it:
+  # a release commit on hive is cancelled by its tag run (below), and the
+  # other pushes to hive are docs-only and gated off, so a quiet fortnight
+  # ended in a cold build (33-36 min against 11-12 warm). A scheduled run
+  # always builds (the gate lets it through) and, being on the default
+  # branch, saves into that scope. Tuesday and Friday: the longest gap is
+  # four days, inside the seven. Off the hour, where the runners are busy.
+  schedule:
+    - cron: "17 3 * * 2,5"
+
 # One build per commit: group by SHA, and let a tag run replace a branch run
 # that is already building the same tree.
+#
+# That cancels the push-to-hive run of a release commit, the one run that
+# would have refreshed the hive cache with the release's objects. Kept on
+# purpose: the alternative (a group per ref type) runs the same tree twice at
+# once, the waste the comment on `push:` above measured, and the tag run could
+# not use what the branch run was still compiling. The schedule is what
+# refreshes the scope now, at most four days late, and a tag run reads a
+# scope that old warm.
 concurrency:
   group: build-${{ github.sha }}
   cancel-in-progress: ${{ github.ref_type == 'tag' }}
@@ -46,11 +66,22 @@ jobs:
   # nothing checked, and every push to `hive` cost two hours whether or not it
   # could change a byte of the image.
   #
-  # Fails OPEN in every uncertain case -- a tag, a workflow_dispatch, a pull
-  # request, a new branch, a force push, an unreadable diff -- because a build
+  # Fails OPEN in every uncertain case -- a tag, a workflow_dispatch, a
+  # schedule, a new branch, a force push, an unreadable diff -- because a build
   # that runs needlessly costs time, and one that is skipped wrongly ships an
   # untested image. Tags always build, so a release can never be skipped by
   # this, whatever it decides.
+  #
+  # A pull request is judged too, on base...head: a docs-only one did a full
+  # 10-13 min build, because the gate used to let every pull request through.
+  # The decision is in scripts/build-gate.sh so tests/build-gate.sh (run by
+  # checks.yml, mutation-checked there) can exercise every branch of it.
+  #
+  # This is a JOB that says "no", not a `paths:` filter on the workflow, on
+  # purpose: a workflow a path filter skipped never reports its checks, and a
+  # required check that never reports blocks the merge; a job skipped by its
+  # `if` counts as passing. (No branch protection or ruleset requires a check
+  # on this repository today, 2026-12-18; this keeps it safe if one is added.)
   gate:
     name: is a build needed
     runs-on: ubuntu-latest
@@ -63,31 +94,24 @@ jobs:
 
       - id: decide
         env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          set -eu
-          decide() {
-            printf 'build=%s\n' "$1" >> "$GITHUB_OUTPUT"
-            printf '%s: %s\n' "$1" "$2" >> "$GITHUB_STEP_SUMMARY"
-            echo "$1: $2"
-            exit 0
-          }
-          [ "${{ github.event_name }}" = "push" ] || decide true "not a push"
-          case "${{ github.ref }}" in refs/tags/*) decide true "a tag always builds";; esac
-          case "$BEFORE" in ""|0000000000000000000000000000000000000000)
-            decide true "no previous commit to compare against";; esac
-          changed=$(git diff --name-only "$BEFORE" "${{ github.sha }}") \
-            || decide true "could not read the diff"
-          [ -n "$changed" ] || decide true "empty diff"
-          # Anything NOT matching these can change the image, so it builds.
-          relevant=$(printf '%s\n' "$changed" | grep -vE \
-            '^(dashboards/|tests/|\.github/workflows/checks\.yml$|.*\.md$|LICENSE$)' || true)
-          if [ -z "$relevant" ]; then
-            decide false "nothing changed that reaches the board"
-          fi
-          echo "these can change the image:"
-          printf '  %s\n' $relevant
-          decide true "$(printf '%s\n' "$relevant" | wc -l) path(s) reach the board"
+          set -u
+          # The script exits 0 and prints "true: why" or "false: why". If it
+          # cannot even do that, the gate is not a reason to skip a build.
+          verdict=$(sh scripts/build-gate.sh) || verdict="true: the gate script failed"
+          case "$verdict" in
+            true:*|false:*) ;;
+            *) verdict="true: the gate script answered '$verdict'" ;;
+          esac
+          printf 'build=%s\n' "${verdict%%:*}" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          echo "$verdict"
 
   # The rule: a release ships the latest bmcd, BMC-UI and tpi.
   #
@@ -126,9 +150,21 @@ jobs:
   # (docs/architecture.md, "The toolchain is built once per change to it").
   #
   # A pull request from ANOTHER repository has no token that can push a
-  # package, so it skips this and the build job builds the toolchain itself,
-  # as before. Nothing is silently different: the build report names which
-  # it was.
+  # package, but it does not need one to USE the image: ghcr.io/<owner>/
+  # bmc-toolchain is public, and the existence check below is anonymous
+  # (checked 2026-12-18: an anonymous pull token and an anonymous manifest
+  # request for the current tc-<id> both answered 200). This job used to be
+  # skipped for such a pull request, which then built GCC from source (~30 min)
+  # without ccache or sccache, and its build job took 37-59 min against 11-12
+  # for an own run. Now every run takes ONE path through here, and the only
+  # thing a fork cannot do is BUILD a missing image: then the job reports no
+  # image, and the build job builds the toolchain itself, as before. Nothing
+  # is silently different: the build report names which it was.
+  #
+  # No login happens unless there is something to push, so a fork's run
+  # touches no token at all. If the package were ever made private again the
+  # existence check would say "missing" and an own run would rebuild and push
+  # it; a fork would build from source. Slow, not wrong.
   #
   # "Another repository" is spelled out as a name comparison, and not as
   # `head.repo.fork`, because THIS repository is a fork -- of
@@ -139,16 +175,17 @@ jobs:
   toolchain:
     name: prebuilt toolchain image
     needs: gate
-    if: >-
-      needs.gate.outputs.build == 'true' &&
-      (github.event_name != 'pull_request' ||
-       github.event.pull_request.head.repo.full_name == github.repository)
+    if: needs.gate.outputs.build == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+      packages: write   # a fork's token is read-only whatever this says
+    env:
+      CAN_PUSH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+      SAVE_CACHE: ${{ github.ref_type != 'tag' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     outputs:
-      image: ${{ steps.name.outputs.image }}
+      # Empty when no image exists and this run cannot build one.
+      image: ${{ steps.use.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -159,24 +196,33 @@ jobs:
           echo "image=ghcr.io/${{ github.repository_owner }}/bmc-toolchain:tc-${id}" >> "$GITHUB_OUTPUT"
           echo "toolchain id: ${id}"
 
-      - name: log in to the registry
-        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-
+      # Anonymous, deliberately: the same answer for an own run and a fork's.
       - name: does it exist already
         id: have
         run: |
-          if docker manifest inspect "${{ steps.name.outputs.image }}" > /dev/null 2>&1; then
+          image="${{ steps.name.outputs.image }}"
+          if docker manifest inspect "$image" > /dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "toolchain: ${{ steps.name.outputs.image }} exists; nothing to build" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "toolchain: $image exists; nothing to build" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$CAN_PUSH" = "true" ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "toolchain: $image does not exist; building it" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "toolchain: ${{ steps.name.outputs.image }} does not exist; building it" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "toolchain: $image does not exist and a pull request from another repository cannot push it; the build job builds the toolchain from source" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: log in to the registry
+        if: steps.have.outputs.build == 'true'
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       # The same two caches the build uses, restore only: the sources of
       # gcc, glibc and binutils are in dl/, and ccache knows their objects.
       - name: restore Buildroot downloads
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dl
@@ -185,7 +231,7 @@ jobs:
             br-dl-
 
       - name: restore ccache
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
@@ -194,21 +240,21 @@ jobs:
             br-ccache-
 
       - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
       - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
         with:
           context: .
           tags: buildroot_local:latest
           load: true
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: ${{ env.SAVE_CACHE == 'true' && 'type=gha,mode=max' || '' }}
           push: false
         env:
           DOCKER_BUILD_SUMMARY: false
 
       - name: build the toolchain and package it
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
         uses: addnab/docker-run-action@4f65fabd2431ebc8d299f8e5a018d79a769ae185 # v3
         with:
           image: buildroot_local:latest
@@ -225,32 +271,56 @@ jobs:
       # Plain `docker build`, not buildx: the toolchain image is FROM the
       # image loaded above, which the buildx container driver cannot see.
       - name: push the toolchain image
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
         run: |
           docker build -f Dockerfile.toolchain --build-arg BASE=buildroot_local:latest \
             -t "${{ steps.name.outputs.image }}" .
           docker push "${{ steps.name.outputs.image }}"
           echo "pushed ${{ steps.name.outputs.image }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # The last step, so a failed push is a failed job and not an image
+      # name the build job would then try to pull.
+      - name: hand the image to the build job
+        id: use
+        run: |
+          if [ "${{ steps.have.outputs.exists }}" = "true" ] || [ "${{ steps.have.outputs.build }}" = "true" ]; then
+            echo "image=${{ steps.name.outputs.image }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "image=" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
-    # always(): `toolchain` is skipped for a fork's pull request, and a
-    # skipped need would skip this job too. The conditions below say what
-    # must actually hold.
+    # No always(): `toolchain` runs whenever `gate` says build, and now fails
+    # the run instead of being skipped for a fork. A skipped need (the gate
+    # said no) skips this job too, which is what is wanted.
     needs: [gate, pins, toolchain]
-    if: >-
-      always() &&
-      needs.gate.outputs.build == 'true' &&
-      needs.pins.result == 'success' &&
-      (needs.toolchain.result == 'success' || needs.toolchain.result == 'skipped')
+    if: needs.gate.outputs.build == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write   # the release step; nothing else writes
-      packages: read    # the toolchain image
+      # No `packages: read`: the toolchain image is public and pulled anonymously.
     env:
-      # Empty when the toolchain job did not run (a fork's pull request);
+      # Empty when no image exists for this toolchain and the run could not
+      # build one (a fork's pull request that changed the toolchain inputs);
       # then the build image is built here and the toolchain from source.
       TOOLCHAIN_IMAGE: ${{ needs.toolchain.outputs.image }}
       RUST_LOG: ${{ inputs.logLevel }}
+      # Whether this run may SAVE caches (restoring is always allowed).
+      #
+      # A cache is readable only from the scope that wrote it and from the
+      # default branch's. A fork's pull request saves ~3.1 GB into
+      # refs/pull/N/merge and a tag run ~2.5 GB into refs/tags/vX, and
+      # nothing else ever reads either: the next run of either kind starts
+      # from the hive scope anyway. Measured 2026-12-18: the repository sat
+      # at 10.98 GB of its 10 GB limit, so those writes evicted, least
+      # recently used first, the one scope every run does read -- and the
+      # next own build ran cold, 33-36 min against 11-12 warm.
+      #
+      # So only a branch run, an own pull request, a schedule and a manual
+      # dispatch save. The pull-request comparison is the same null-safe name
+      # comparison the toolchain job uses, and for the same reason: on a push
+      # there is no pull_request to read.
+      SAVE_CACHE: ${{ github.ref_type != 'tag' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
 
     # Actions are pinned by commit (the moving tag is in the comment):
     # a retagged action cannot change what runs with `contents: write`.
@@ -364,12 +434,12 @@ jobs:
             br-sccache-
 
       # The toolchain image carries the build image, so with one there is
-      # nothing to build here; without one (a fork's pull request) the
-      # build image is built as it always was.
+      # nothing to build here; without one (a fork's pull request that
+      # changed the toolchain) the build image is built as it always was.
+      # Anonymous: no login, so a fork's run carries no token on this path.
       - name: pull the toolchain image
         if: env.TOOLCHAIN_IMAGE != ''
         run: |
-          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker pull "$TOOLCHAIN_IMAGE"
           docker tag "$TOOLCHAIN_IMAGE" buildroot_local:latest
 
@@ -382,7 +452,8 @@ jobs:
           tags: buildroot_local:latest
           load: true
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # The layer cache is a cache too: not written from a tag or a fork.
+          cache-to: ${{ env.SAVE_CACHE == 'true' && 'type=gha,mode=max' || '' }}
           push: false
         env:
           DOCKER_BUILD_SUMMARY: false
@@ -429,31 +500,41 @@ jobs:
       # open: Permission denied` on dl/br-cargo-home/... -- while reporting
       # the step green. Hand both trees back before saving.
       - name: make the caches readable by the runner
-        if: always()
+        if: always() && env.SAVE_CACHE == 'true'
         run: sudo chown -R "$(id -u):$(id -g)" dl .ccache .sccache 2>/dev/null || true
 
       - name: note which Rust toolchain this dl/ was vendored under
-        if: always()
+        if: always() && env.SAVE_CACHE == 'true'
         run: echo "$VENDORED_UNDER" > dl/.vendored-under
 
-      # Save both caches even when the build failed: the three failed runs
-      # of 2026-09-06 each re-downloaded 0.7 GB and rebuilt the toolchain.
+      # Only a run in a scope somebody reads saves (SAVE_CACHE, above).
+      #
+      # The downloads are saved even when the build failed: the three failed
+      # runs of 2026-09-06 each re-downloaded 0.7 GB, and a download is the
+      # same bytes whatever happens after it.
+      #
+      # ccache and sccache are saved only when the build SUCCEEDED. Their key
+      # is unique per run and restore-keys take the NEWEST, so a build that
+      # died early saves a nearly empty cache that the next run then restores
+      # instead of the full one (an 18 MB ccache, once). A late failure loses
+      # a warm cache with it; that costs one cold build, and the schedule
+      # (on: schedule) refreshes the hive scope regardless.
       - name: save Buildroot downloads
-        if: always() && steps.dl.outputs.cache-hit != 'true'
+        if: always() && env.SAVE_CACHE == 'true' && steps.dl.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dl
           key: ${{ steps.dl.outputs.cache-primary-key }}
 
       - name: save ccache
-        if: always()
+        if: success() && env.SAVE_CACHE == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: br-ccache-${{ github.run_id }}
 
       - name: save sccache
-        if: always()
+        if: success() && env.SAVE_CACHE == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .sccache
