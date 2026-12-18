@@ -26,14 +26,53 @@
 # neither. Every failure, of either step, only logs: the reboot then goes on as
 # the normal reset through boot ROM, SPL and U-Boot.
 #
+# What the kexec boots is what U-Boot would boot next (BMC-Firmware#199):
+#
+#   this boot      nextboot            U-Boot would boot        kexec boots
+#   normalboot     unset               rootfs, normalboot       the running
+#                                                               image, the
+#                                                               running command
+#                                                               line (v2.58.0)
+#   normalboot or  osupdate's staged   rootfs_new, postupdate,  rootfs_new,
+#   postupdate     update              after it deletes         postupdate;
+#                                      nextboot                 nextboot deleted
+#                                                               right before
+#                                                               kexec -e
+#   postupdate     unset               rootfs, normalboot       rootfs,
+#                                                               normalboot
+#
+# The last row is the reboot after a tentative boot: the rollback S99postupdate
+# makes (rootfs is still the old image) or any later reboot of a promoted image
+# (rootfs is now the running one). A staged update is the second row. Without
+# them a v2.4 board loses node power on every update and every rollback.
+#
+# For a volume other than the running image the kernel and the device tree
+# come from that volume's FIT, attached read-only (ubiblock, EROFS), and each
+# is checked against the FIT's own hash, as U-Boot's bootm does. The command
+# line is the one that volume's boot script builds (kx_cmdline_for): the
+# script must have the shape this file knows, where only the first `setenv
+# bootargs` may differ, or there is no kexec. The same function must give back
+# the running command line from the running image's boot script first, so a
+# board whose U-Boot builds it in another way never takes these rows.
+#
+# nextboot is consumed as U-Boot consumes it (bootcmd_nextboot in uboot.env:
+# save the value, `env delete nextboot`, `env save`, run the value): exec
+# deletes it with fw_setenv, reads it back, and only then runs kexec -e. A
+# power cut after that is a normal boot of the old image, as after U-Boot's
+# delete, and S99postupdate drops the notes (BMC-Firmware#131). A delete that
+# cannot be confirmed puts the value back and reboots through U-Boot; a kexec -e
+# that returns puts it back too, so U-Boot still boots the update.
+#
 # The next boot must go through U-Boot, so there is no kexec, when
 #   - /run/nokexec exists (touch /run/nokexec; reboot -- a real reset by hand)
-#   - nextboot is armed in the U-Boot environment, or cannot be read: a staged
-#     firmware update boots rootfs_new with bootmode=postupdate, and only U-Boot
-#     does that
-#   - this boot is not a normal boot (bootmode on the command line is not
-#     normalboot: safemode, postupdate), so the command line would carry it on
-#   - the root is a UBI volume other than "rootfs", which U-Boot boots first
+#   - nextboot cannot be read, or is armed with anything but what osupdate
+#     arms (KX_STAGED_NEXTBOOT)
+#   - this boot is neither normalboot nor postupdate (safemode, recovery)
+#   - a normal boot runs from a UBI volume other than "rootfs" and nothing is
+#     staged
+#   - a row other than the first, on a boot that is not from the NAND, or on
+#     one whose command line its own boot script does not build, or with a
+#     boot script of another shape, or a FIT whose hashes do not match
 #   - U-Boot did not say which FIT configuration it booted (/chosen/
 #     u-boot,bootconf): the FIT's default is v2.4, wrong for a v2.5 board
 #
@@ -61,13 +100,61 @@
 : "${BMC_KEXEC_CMDLINE:=/proc/cmdline}"
 : "${BMC_KEXEC_LOADED:=/sys/kernel/kexec_loaded}"
 : "${FW_PRINTENV_BIN:=fw_printenv}"
+: "${FW_SETENV_BIN:=fw_setenv}"
 : "${KEXEC_BIN:=kexec}"
-# The FIT of the running rootfs. /mnt/rom is the EROFS root under the overlay
-# (preinit's pivot), so a file of the same name in the overlay cannot shadow it.
+: "${UBIBLOCK_BIN:=ubiblock}"
+# The UBI device of the NAND (fw_env.config, osupdate and S99postupdate use the
+# same), where its volumes and block devices are listed, and /dev.
+: "${BMC_KEXEC_UBI:=ubi0}"
+: "${BMC_KEXEC_UBI_SYS:=/sys/class/ubi}"
+: "${BMC_KEXEC_BLOCK_SYS:=/sys/class/block}"
+: "${BMC_KEXEC_DEV:=/dev}"
+# The running root, EROFS under the overlay (preinit's pivot); its device
+# number names the UBI volume it is (kx_root_vol_id).
+: "${BMC_KEXEC_ROM:=/mnt/rom}"
+: "${MOUNTPOINT_BIN:=mountpoint}"
+# The FIT and the boot script of the running rootfs. /mnt/rom is the EROFS root
+# under the overlay (preinit's pivot), so a file of the same name in the
+# overlay cannot shadow it.
 if [ -z "${BMC_KEXEC_ITB:-}" ]; then
 	BMC_KEXEC_ITB=/boot/turing-pi2.itb
 	[ ! -r /mnt/rom/boot/turing-pi2.itb ] || BMC_KEXEC_ITB=/mnt/rom/boot/turing-pi2.itb
 fi
+if [ -z "${BMC_KEXEC_SCR:-}" ]; then
+	BMC_KEXEC_SCR=/boot/boot.scr.uimg
+	[ ! -r /mnt/rom/boot/boot.scr.uimg ] || BMC_KEXEC_SCR=/mnt/rom/boot/boot.scr.uimg
+fi
+
+# The one nextboot a kexec boots: what /sbin/osupdate arms (its NEXTBOOT, with
+# NEWVOL_NAME=rootfs_new). tests/kexec-reboot.sh holds the two equal. Anything
+# else in nextboot (another stager, stock firmware, a hand-set value) is left
+# to U-Boot.
+KX_STAGED_NEXTBOOT='bootmode=postupdate; distro_bootpart=rootfs_new; run boot_do_scan'
+KX_STAGED_VOL=rootfs_new
+KX_STAGED_MODE=postupdate
+
+# The boot script (tp2bmc/board/tp2bmc/boot.scr) after its first line, as
+# kx_scr_lines leaves it: no comments, no blank lines, no indentation. Its
+# first line must be `setenv bootargs WORDS`; with anything else in the script
+# kx_cmdline_for cannot say what U-Boot would build, and there is no kexec. A
+# release that changes the script elsewhere updates this, and the update INTO
+# it goes through U-Boot once (the old image does not know the new shape).
+KX_SCR_SHAPE='if test ${devtype} = mmc; then
+setenv bootargs ${bootargs} root=PARTUUID=${distro_bootpart_uuid}
+fi
+if test ${devtype} = ubi; then
+setenv bootargs ${bootargs} ubi.mtd=ubi ubi.block=${devnum},${distro_bootpart} root=254:0
+fi
+setenv bootargs ${bootargs} ${bootmode}
+load ${devtype} ${devnum}:${distro_bootpart} ${loadaddr} /boot/turing-pi2.itb
+tpi_info hw_version tpi_hw_version
+setenv fit_boot_args "${loadaddr}#config-${tpi_hw_version:-v2.4.0}"
+if env exists boot_unlocked; then
+echo "disabling write protection.."
+else
+setenv fit_boot_args "${fit_boot_args}#locked"
+fi
+bootm ${fit_boot_args}'
 # What U-Boot adds to the DT when it boots ("NODE PROP", "NODE *" for all of a
 # node), copied from the running DT. /chosen/bootargs comes from kexec
 # --command-line, memreserve see kx_copy_memreserve.
@@ -110,6 +197,19 @@ KX_STEP=
 KX_REMOUNT=
 # set in exec after its umount -a -r: lines go to /dev/kmsg and stdout only
 KX_KMSG_ONLY=
+# set for a FIT from another volume: check each image against its hashes
+KX_VERIFY=
+# set in exec: the nextboot it deleted, put back if kexec -e returns
+KX_CONSUMED=
+# kx_decide's answer and kx_nextboot_read's, see there
+KX_REASON=''
+KX_TARGET=''
+KX_MODE=''
+KX_ARMED=''
+KX_BOOTVOL=''
+KX_CUR=''
+KX_NB=''
+KX_NB_VALUE=''
 
 kx_uptime() {
 	kxl_up=
@@ -164,7 +264,7 @@ kx_persist() {
 	return 0
 }
 
-# kx_rec MSG: to /dev/kmsg and the persistent log, not to stdout (why_not's
+# kx_rec MSG: to /dev/kmsg and the persistent log, not to stdout (check's
 # stdout is its answer); nothing outside a logged step
 kx_rec() {
 	[ -n "$KX_STEP" ] || return 0
@@ -185,61 +285,194 @@ kx_need() {
 }
 
 #
-# why_not
+# kx_nextboot_read
 #
-# Prints why the next boot must go through U-Boot, and returns 0 if there is a
-# reason; returns 1 (nothing printed) if a kexec is fine. Read-only.
+# Sets KX_NB to armed, unset or unknown, and KX_NB_VALUE to the value (armed)
+# or to what fw_printenv said (unknown). fw_printenv -n exits non-zero both for
+# a variable that is not set and for an environment it cannot read; only the
+# first says "not defined". An empty value is unset: U-Boot runs nextboot only
+# when `test -n ${nextboot}`.
 #
-why_not() {
+kx_nextboot_read() {
+	kxl_o=$("$FW_PRINTENV_BIN" -n nextboot 2>&1) && kxl_rc=0 || kxl_rc=$?
+	kx_rec "$FW_PRINTENV_BIN -n nextboot: exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
+	KX_NB_VALUE=$kxl_o
+	if [ "$kxl_rc" -eq 0 ]; then
+		KX_NB='armed'
+		[ -n "$kxl_o" ] || KX_NB='unset'
+		return 0
+	fi
+	case "$kxl_o" in
+	*"not defined"*)
+		KX_NB='unset'
+		KX_NB_VALUE=''
+		;;
+	*) KX_NB='unknown' ;;
+	esac
+}
+
+#
+# kx_decide
+#
+# What U-Boot would boot next, and whether a kexec may boot it instead (the
+# table at the top). Sets KX_REASON to why the next boot must go through
+# U-Boot, or leaves it empty; then KX_TARGET is the UBI volume to boot (empty:
+# the running image with the running command line, the case of v2.58.0),
+# KX_MODE its bootmode and KX_ARMED the nextboot that exec must consume (empty:
+# none). KX_BOOTVOL and KX_CUR are this boot's volume (empty: not a UBI boot)
+# and bootmode, as the command line has them. Read-only; no subshell, so the
+# caller sees the variables.
+#
+kx_decide() {
+	KX_REASON=''
+	KX_TARGET=''
+	KX_MODE=''
+	KX_ARMED=''
+	KX_BOOTVOL=''
+	KX_CUR=''
 	if [ -e "$BMC_KEXEC_NOKEXEC" ]; then
-		echo "$BMC_KEXEC_NOKEXEC exists"
+		KX_REASON="$BMC_KEXEC_NOKEXEC exists"
 		return 0
 	fi
 
 	cmdline=$(cat "$BMC_KEXEC_CMDLINE" 2> /dev/null) || {
-		echo "cannot read $BMC_KEXEC_CMDLINE"
+		KX_REASON="cannot read $BMC_KEXEC_CMDLINE"
 		return 0
 	}
+	case " $cmdline " in *" normalboot "*) KX_CUR=normalboot ;; esac
 	case " $cmdline " in
-	*" normalboot "*) ;;
-	*)
-		echo "not a normal boot (no normalboot on the command line), U-Boot picks the next one"
-		return 0
+	*" postupdate "*)
+		if [ -n "$KX_CUR" ]; then
+			KX_REASON="both normalboot and postupdate on the command line, U-Boot picks the next one"
+			return 0
+		fi
+		KX_CUR=postupdate
 		;;
 	esac
+	if [ -z "$KX_CUR" ]; then
+		KX_REASON="not a normal boot (no normalboot on the command line), U-Boot picks the next one"
+		return 0
+	fi
 	for w in $cmdline; do
 		case "$w" in
 		ubi.block=*)
-			vol=${w#ubi.block=}
-			vol=${vol#*,}
-			if [ "$vol" != rootfs ]; then
-				echo "running from UBI volume '$vol', U-Boot boots 'rootfs' first"
-				return 0
-			fi
+			KX_BOOTVOL=${w#ubi.block=}
+			KX_BOOTVOL=${KX_BOOTVOL#*,}
 			;;
 		esac
 	done
 
-	# fw_printenv -n exits non-zero both for a variable that is not set and
-	# for an environment it cannot read; only the first says "not defined".
-	out=$("$FW_PRINTENV_BIN" -n nextboot 2>&1) && rc=0 || rc=$?
-	kx_rec "$FW_PRINTENV_BIN -n nextboot: exit $rc${out:+: $(kx_oneline "$out")}"
-	if [ "$rc" -eq 0 ]; then
-		if [ -n "$out" ]; then
-			echo "nextboot is armed (a staged firmware update), U-Boot must boot it"
+	kx_nextboot_read
+	case "$KX_NB" in
+	unknown)
+		KX_REASON="cannot read nextboot from the U-Boot environment: $KX_NB_VALUE"
+		return 0
+		;;
+	armed)
+		# U-Boot runs nextboot on any normal power-on, whatever ran before
+		if [ "$KX_NB_VALUE" != "$KX_STAGED_NEXTBOOT" ]; then
+			KX_REASON="nextboot is armed with something other than a staged update ('$KX_NB_VALUE'), U-Boot must run it"
 			return 0
 		fi
-	else
-		case "$out" in
-		*"not defined"*) ;;
-		*)
-			echo "cannot read nextboot from the U-Boot environment: $out"
+		if [ -z "$KX_BOOTVOL" ]; then
+			KX_REASON="nextboot is armed (a staged firmware update) and this boot is not from a UBI volume, U-Boot must boot it"
 			return 0
-			;;
-		esac
+		fi
+		KX_TARGET=$KX_STAGED_VOL KX_MODE=$KX_STAGED_MODE KX_ARMED=$KX_NB_VALUE
+		return 0
+		;;
+	esac
+
+	if [ "$KX_CUR" = postupdate ]; then
+		# a tentative boot: U-Boot would boot "rootfs" (ubi_primary) normally
+		if [ -z "$KX_BOOTVOL" ]; then
+			KX_REASON="a postupdate boot that is not from a UBI volume, U-Boot picks the next one"
+			return 0
+		fi
+		KX_TARGET=rootfs KX_MODE=normalboot
+		return 0
 	fi
 
-	return 1
+	if [ -n "$KX_BOOTVOL" ] && [ "$KX_BOOTVOL" != rootfs ]; then
+		KX_REASON="running from UBI volume '$KX_BOOTVOL', U-Boot boots 'rootfs' first"
+		return 0
+	fi
+	return 0
+}
+
+# kx_plan: what kx_decide chose, in words
+kx_plan() {
+	if [ -z "$KX_TARGET" ]; then
+		echo "the running image with the running command line"
+	elif [ -n "$KX_ARMED" ]; then
+		echo "the staged update: volume $KX_TARGET with bootmode=$KX_MODE, nextboot consumed before kexec -e"
+	else
+		echo "volume $KX_TARGET with bootmode=$KX_MODE, as U-Boot after a $KX_CUR boot"
+	fi
+}
+
+#
+# The boot script and the command line it builds
+#
+# kx_scr_text SCR: the text of a U-Boot script image (mkimage -T script: a
+# 64-byte legacy header of type 6, one length word, a zero word, the text).
+# Fails on anything else.
+kx_scr_text() {
+	[ -r "$1" ] || return 1
+	[ "$(od -A n -t x1 -N 4 "$1" | tr -d ' \n')" = 27051956 ] || return 1
+	[ "$(od -A n -t x1 -j 30 -N 1 "$1" | tr -d ' \n')" = 06 ] || return 1
+	[ "$(od -A n -t x1 -j 68 -N 4 "$1" | tr -d ' \n')" = 00000000 ] || return 1
+	kxl_sz=$(od -A n -t x1 -j 64 -N 4 "$1" | tr -d ' \n')
+	case "$kxl_sz" in ???????? ) ;; *) return 1 ;; esac
+	case "$kxl_sz" in *[!0-9a-f]*) return 1 ;; esac
+	dd if="$1" bs=1 skip=72 count=$((0x$kxl_sz)) 2> /dev/null
+}
+
+# kx_scr_lines: the script on stdin without comments, blank lines and the
+# whitespace around each line (none of which changes what hush runs)
+kx_scr_lines() {
+	tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d'
+}
+
+# kx_words: stdin as its words, one space apart (U-Boot's setenv joins its
+# arguments so)
+kx_words() (
+	set -f
+	# shellcheck disable=SC2046
+	set -- $(cat)
+	echo "$*"
+)
+
+# kx_cmdline_for SCR VOL MODE: the command line that boot script builds when
+# U-Boot runs it for UBI volume VOL with bootmode MODE (devtype=ubi, devnum=0:
+# devtype_do_detect in uboot.env). On success prints it; otherwise prints why
+# not and fails.
+kx_cmdline_for() {
+	kxl_t=$(kx_scr_text "$1") || {
+		echo "$1 is not a U-Boot script image"
+		return 1
+	}
+	kxl_t=$(printf '%s\n' "$kxl_t" | kx_scr_lines)
+	kxl_first=$(printf '%s\n' "$kxl_t" | sed -n 1p)
+	kxl_rest=$(printf '%s\n' "$kxl_t" | sed 1d)
+	case "$kxl_first" in
+	"setenv bootargs "*) ;;
+	*)
+		echo "$1 does not start with setenv bootargs"
+		return 1
+		;;
+	esac
+	kxl_base=${kxl_first#setenv bootargs }
+	# plain words only: no variable, quote, separator or glob
+	if ! printf '%s\n' "$kxl_base" | grep -qx '[A-Za-z0-9._=/,:+ -]*'; then
+		echo "$1: the first setenv bootargs is not plain words: $kxl_base"
+		return 1
+	fi
+	if [ "$kxl_rest" != "$KX_SCR_SHAPE" ]; then
+		echo "$1 is not a boot script of the shape this kexec-reboot knows"
+		return 1
+	fi
+	printf '%s ubi.mtd=ubi ubi.block=0,%s root=254:0 %s\n' "$kxl_base" "$2" "$3" | kx_words
 }
 
 kx_fit_conf() {
@@ -266,11 +499,39 @@ kx_fit_extract() {
 			[ "$kxl_rc" = 0 ] || kx_die "dumpimage failed: $(kx_oneline "$kxl_o")"
 			[ -s "$out" ] || kx_die "dumpimage wrote nothing for $kind '$name'"
 			kx_info "$kind: $name (FIT config $conf)"
+			[ -z "$KX_VERIFY" ] || kx_fit_verify "$itb" "$name" "$out" || exit 1
 			return 0
 		fi
 		i=$((i + 1))
 	done
 	kx_die "$kind image '$name' not found in $itb"
+}
+
+# kx_fit_verify ITB IMAGE FILE: FILE against every hash* node of the image, as
+# U-Boot's bootm checks a FIT image before it boots it. At least one hash, of
+# an algorithm there is a tool for, or it fails. Set for an image from
+# another volume (KX_VERIFY): the running FIT was checked by U-Boot already.
+kx_fit_verify() {
+	kxl_n=0
+	for h in $(fdtget -l "$1" "/images/$2" 2> /dev/null); do
+		case "$h" in hash*) ;; *) continue ;; esac
+		kxl_a=$(fdtget -t s "$1" "/images/$2/$h" algo) || kx_die "$2/$h: no algo"
+		case "$kxl_a" in
+		sha1) kxl_sum=sha1sum ;;
+		sha256) kxl_sum=sha256sum ;;
+		*) kx_die "$2/$h: hash algorithm '$kxl_a' not supported here" ;;
+		esac
+		kxl_v=$(fdtget -t bx "$1" "/images/$2/$h" value) || kx_die "$2/$h: no value"
+		kxl_want=
+		# fdtget -t bx drops leading zeroes ("8" for 08)
+		for b in $kxl_v; do kxl_want="$kxl_want$(printf '%02x' "0x$b")"; done
+		kxl_got=$("$kxl_sum" "$3") || kx_die "$kxl_sum $3 failed"
+		kxl_got=${kxl_got%% *}
+		[ "$kxl_got" = "$kxl_want" ] || kx_die "$2: $kxl_a of the extracted image is $kxl_got, the FIT says $kxl_want"
+		kxl_n=$((kxl_n + 1))
+	done
+	[ "$kxl_n" -gt 0 ] || kx_die "$2: no hash in the FIT to check it against"
+	kx_info "$2: $kxl_n hash(es) match the FIT"
 }
 
 # kx_copy_prop OUT NODE PROP: copy a property of the running DT, as bytes;
@@ -420,6 +681,147 @@ prepare() {
 	)
 }
 
+# kx_vol_id NAME: the id of the UBI volume of that name (ubi0_<id>)
+kx_vol_id() {
+	for kxl_v in "$BMC_KEXEC_UBI_SYS/$BMC_KEXEC_UBI/${BMC_KEXEC_UBI}_"*; do
+		[ -f "$kxl_v/name" ] || continue
+		if [ "$(cat "$kxl_v/name" 2> /dev/null)" = "$1" ]; then
+			echo "${kxl_v##*_}"
+			return 0
+		fi
+	done
+	return 1
+}
+
+# kx_root_vol_id: the id of the UBI volume that is the running root. Not "the
+# one ubiblock": a volume named in ubi.block= is attached by the kernel as
+# soon as it is created, so after a staging made on a boot of rootfs_new (a
+# tentative or promoted boot, or a kexec into one) the staged volume has a
+# ubiblock too (measured on a v2.5 board: ubiblock0_1 rootfs_new 254:1 beside
+# the root ubiblock0_3 254:0). The root is the ubiblock whose device number is
+# both root= on the command line and the device of BMC_KEXEC_ROM. Fails when
+# either is missing, when they differ, and unless exactly one ubiblock has it.
+kx_root_vol_id() {
+	kxl_cmd=
+	for w in $(cat "$BMC_KEXEC_CMDLINE" 2> /dev/null); do
+		case "$w" in root=*) kxl_cmd=${w#root=} ;; esac
+	done
+	kxl_dev=$("$MOUNTPOINT_BIN" -d "$BMC_KEXEC_ROM" 2> /dev/null) || kxl_dev=
+	kx_rec "running root: root=${kxl_cmd:-none} on the command line, $BMC_KEXEC_ROM is ${kxl_dev:-not a mount point}"
+	case "$kxl_cmd" in *[!0-9:]* | '' | *:*:* | :* | *:) return 1 ;; esac
+	[ "$kxl_cmd" = "$kxl_dev" ] || return 1
+	kxl_ids=
+	for kxl_b in "$BMC_KEXEC_BLOCK_SYS/ubiblock${BMC_KEXEC_UBI#ubi}_"*; do
+		[ -e "$kxl_b/dev" ] || continue
+		[ "$(cat "$kxl_b/dev" 2> /dev/null)" = "$kxl_dev" ] || continue
+		kxl_ids="$kxl_ids ${kxl_b##*_}"
+	done
+	# shellcheck disable=SC2086
+	set -- $kxl_ids
+	[ $# = 1 ] || return 1
+	echo "$1"
+}
+
+# kx_detach DIR: undo what kx_attach did in DIR (DIR/mounted: unmount
+# DIR/root; DIR/attached: remove that ubiblock). Never fails: the reboot comes
+# next and drops both anyway.
+kx_detach() {
+	if [ -e "$1/mounted" ]; then
+		kxl_o=$("$UMOUNT_BIN" "$1/root" 2>&1) && kxl_rc=0 || kxl_rc=$?
+		kx_rec "umount $1/root: exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
+		[ "$kxl_rc" != 0 ] || rm -f "$1/mounted"
+	fi
+	if [ -e "$1/attached" ] && [ ! -e "$1/mounted" ]; then
+		kxl_n=$(cat "$1/attached")
+		kxl_o=$("$UBIBLOCK_BIN" --remove "$BMC_KEXEC_DEV/${BMC_KEXEC_UBI}_$kxl_n" 2>&1) && kxl_rc=0 || kxl_rc=$?
+		kx_rec "$UBIBLOCK_BIN --remove $BMC_KEXEC_DEV/${BMC_KEXEC_UBI}_$kxl_n: exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
+		[ "$kxl_rc" != 0 ] || rm -f "$1/attached"
+	fi
+	return 0
+}
+
+# kx_attach ID DIR: UBI volume ID read-only at DIR/root (a fresh ubiblock,
+# EROFS), recording in DIR what kx_detach has to undo.
+#
+# A ubiblock that is there already (the kernel attaches a staged rootfs_new
+# by itself when ubi.block= names it, see kx_root_vol_id) was created when the
+# volume was still empty and only resized after ubiupdatevol wrote it; what it
+# cached before the write is not known. So it is removed and created again,
+# and the FIT is read through a block device that never saw the empty volume.
+# One that is mounted, or cannot be removed, is a refusal: the reboot goes
+# through U-Boot.
+kx_attach() {
+	kxl_blk="$BMC_KEXEC_DEV/ubiblock${BMC_KEXEC_UBI#ubi}_$1"
+	kxl_vol="$BMC_KEXEC_DEV/${BMC_KEXEC_UBI}_$1"
+	if [ -e "$BMC_KEXEC_BLOCK_SYS/${kxl_blk##*/}" ]; then
+		if grep -q "^$kxl_blk " "$BMC_KEXEC_PROC/mounts" 2> /dev/null; then
+			kx_die "${kxl_blk##*/} exists already and is mounted"
+		fi
+		kxl_o=$("$UBIBLOCK_BIN" --remove "$kxl_vol" 2>&1) && kxl_rc=0 || kxl_rc=$?
+		kx_rec "$UBIBLOCK_BIN --remove $kxl_vol: exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
+		[ "$kxl_rc" = 0 ] || kx_die "${kxl_blk##*/} exists already and cannot be removed"
+		kx_info "${kxl_blk##*/} existed already (attached before the volume was written); attaching it again"
+	fi
+	kxl_o=$("$UBIBLOCK_BIN" --create "$kxl_vol" 2>&1) && kxl_rc=0 || kxl_rc=$?
+	kx_rec "$UBIBLOCK_BIN --create $kxl_vol: exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
+	[ "$kxl_rc" = 0 ] || kx_die "cannot attach UBI volume $1 as a block device"
+	echo "$1" > "$2/attached" || kx_die "cannot write $2/attached"
+	kxl_w=0
+	while [ ! -b "$kxl_blk" ] && [ ! -f "$kxl_blk" ] && [ "$kxl_w" -lt 5 ]; do
+		sleep 1
+		kxl_w=$((kxl_w + 1))
+	done
+	mkdir -p "$2/root" || kx_die "cannot create $2/root"
+	kxl_o=$("$MOUNT_BIN" -t erofs -o ro "$kxl_blk" "$2/root" 2>&1) && kxl_rc=0 || kxl_rc=$?
+	kx_rec "mount -t erofs -o ro $kxl_blk $2/root: exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
+	[ "$kxl_rc" = 0 ] || kx_die "cannot mount $kxl_blk"
+	: > "$2/mounted"
+}
+
+#
+# prepare_target DIR
+#
+# For a KX_TARGET volume: DIR/zImage, DIR/dtb and DIR/cmdline, what U-Boot
+# would boot from that volume with bootmode KX_MODE. First the running command
+# line must be what the running image's boot script builds for this boot
+# (KX_BOOTVOL, KX_CUR); a board where it is not has a U-Boot this file does not
+# model. The target is then either the running image (a promoted volume, now
+# named rootfs) or another volume, attached read-only for the extraction and
+# detached again before the load, success or not.
+#
+prepare_target() {
+	(
+		kx_need fdtget fdtput dtc dumpimage od dd sha1sum
+		rm -rf "$1" && mkdir -p "$1" || kx_die "cannot create $1"
+		kxl_cl=$(kx_cmdline_for "$BMC_KEXEC_SCR" "$KX_BOOTVOL" "$KX_CUR") ||
+			kx_die "the running image's boot script: $kxl_cl"
+		kxl_run=$(kx_words < "$BMC_KEXEC_CMDLINE")
+		[ "$kxl_cl" = "$kxl_run" ] ||
+			kx_die "the running command line is not what this image's boot script builds, so what U-Boot builds is not known (running: $kxl_run; built: $kxl_cl)"
+		kx_info "the running command line is what its boot script builds"
+		kxl_id=$(kx_vol_id "$KX_TARGET") || kx_die "no UBI volume named $KX_TARGET"
+		kxl_root=$(kx_root_vol_id) || kx_die "cannot tell which UBI volume is the running root"
+		if [ "$kxl_id" = "$kxl_root" ]; then
+			kx_info "volume $KX_TARGET (${BMC_KEXEC_UBI}_$kxl_id) is the running image"
+			kxl_scr=$BMC_KEXEC_SCR
+		else
+			kx_attach "$kxl_id" "$1" || exit 1
+			kx_info "volume $KX_TARGET (${BMC_KEXEC_UBI}_$kxl_id) attached read-only at $1/root"
+			BMC_KEXEC_ITB="$1/root/boot/turing-pi2.itb"
+			kxl_scr="$1/root/boot/boot.scr.uimg"
+			KX_VERIFY=1
+		fi
+		kxl_cl=$(kx_cmdline_for "$kxl_scr" "$KX_TARGET" "$KX_MODE") ||
+			kx_die "volume $KX_TARGET: $kxl_cl"
+		printf '%s\n' "$kxl_cl" > "$1/cmdline" || kx_die "cannot write $1/cmdline"
+		kx_info "command line: $kxl_cl"
+		kx_fit_extract kernel "$1/zImage" || exit 1
+		kx_make_dtb "$1/dtb" || exit 1
+	) && kxl_prc=0 || kxl_prc=$?
+	kx_detach "$1"
+	return "$kxl_prc"
+}
+
 #
 # load
 #
@@ -432,8 +834,9 @@ load_steps() {
 		log "runlevel $RUNLEVEL is not a reboot, no kexec"
 		return 0
 	fi
-	if reason=$(why_not); then
-		log "no kexec, normal reboot: $reason"
+	kx_decide
+	if [ -n "$KX_REASON" ]; then
+		log "no kexec, normal reboot: $KX_REASON"
 		return 0
 	fi
 	kx_rec "why_not: nothing against a kexec"
@@ -441,12 +844,28 @@ load_steps() {
 		log "no kexec, normal reboot: $KEXEC_BIN missing"
 		return 0
 	fi
-	log "loading the next kernel"
-	if ! prepare "$BMC_KEXEC_DIR"; then
-		log "no kexec, normal reboot: could not build kernel and device tree"
+	if [ -z "$KX_TARGET" ]; then
+		log "loading the next kernel"
+		if ! prepare "$BMC_KEXEC_DIR"; then
+			log "no kexec, normal reboot: could not build kernel and device tree"
+			return 0
+		fi
+		kxl_cl=$(cat "$BMC_KEXEC_CMDLINE")
+	else
+		log "loading the next kernel: $(kx_plan)"
+		if ! prepare_target "$BMC_KEXEC_DIR"; then
+			log "no kexec, normal reboot: could not build kernel, device tree and command line for volume $KX_TARGET"
+			return 0
+		fi
+		kxl_cl=$(cat "$BMC_KEXEC_DIR/cmdline")
+	fi
+	# What exec must consume, written BEFORE the load: a staged kernel must
+	# never be loaded without it (exec would then boot the update and leave
+	# nextboot armed, and the rollback reboot would boot it again).
+	if [ -n "$KX_ARMED" ] && ! printf '%s\n' "$KX_ARMED" > "$BMC_KEXEC_DIR/nextboot"; then
+		log "no kexec, normal reboot: cannot write $BMC_KEXEC_DIR/nextboot"
 		return 0
 	fi
-	kxl_cl=$(cat "$BMC_KEXEC_CMDLINE")
 	kxl_o=$("$KEXEC_BIN" -l "$BMC_KEXEC_DIR/zImage" --dtb="$BMC_KEXEC_DIR/dtb" \
 		--command-line="$kxl_cl" 2>&1) && kxl_rc=0 || kxl_rc=$?
 	[ -z "$kxl_o" ] || printf '%s\n' "$kxl_o"
@@ -454,6 +873,7 @@ load_steps() {
 	if [ "$kxl_rc" != 0 ]; then
 		log "no kexec, normal reboot: kexec -l failed"
 		"$KEXEC_BIN" -u > /dev/null 2>&1 || :
+		rm -f "$BMC_KEXEC_DIR/nextboot"
 		return 0
 	fi
 	log "loaded; the reboot starts it without a reset"
@@ -462,6 +882,8 @@ load_steps() {
 load() {
 	KX_STEP="load"
 	kxl_t0=$(kx_uptime)
+	# a plan of an earlier load must not reach exec
+	rm -f "$BMC_KEXEC_DIR/nextboot"
 	kx_rec "RUNLEVEL=${RUNLEVEL:-unset} PREVLEVEL=${PREVLEVEL:-unset}"
 	load_steps
 	kx_rec "done in $(kx_since "$kxl_t0") s, kexec_loaded=$(cat "$BMC_KEXEC_LOADED" 2> /dev/null || echo unreadable)"
@@ -523,16 +945,95 @@ do_exec() {
 		"$KEXEC_BIN" -u > /dev/null 2>&1 || :
 		return 0
 	fi
+	if ! kx_exec_nextboot; then
+		"$KEXEC_BIN" -u > /dev/null 2>&1 || :
+		return 0
+	fi
 	log "starting kexec -e after sync and umount -a -r"
 	"$SYNC_BIN"
 	KX_KMSG_ONLY=1
 	"$UMOUNT_BIN" -a -r > /dev/null 2>&1 || :
 	kx_mount_again
-	"$KEXEC_BIN" -e && kxl_rc=0 || kxl_rc=$?
+	"$KEXEC_BIN" -e && kxl_erc=0 || kxl_erc=$?
 	KX_KMSG_ONLY=
 	KX_REMOUNT=1
-	log "kexec -e returned (exit $kxl_rc), normal reboot"
+	# the staged boot did not start: U-Boot is to boot it, as without kexec
+	[ -z "$KX_CONSUMED" ] || kx_put_back "$KX_CONSUMED" || :
+	log "kexec -e returned (exit $kxl_erc), normal reboot"
 	return 0
+}
+
+# kx_put_back VALUE: arm nextboot with VALUE again and read it back
+kx_put_back() {
+	kxl_o=$("$FW_SETENV_BIN" nextboot "$1" 2>&1) && kxl_rc=0 || kxl_rc=$?
+	kx_rec "$FW_SETENV_BIN nextboot '$1': exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
+	kx_nextboot_read
+	if [ "$KX_NB" = armed ] && [ "$KX_NB_VALUE" = "$1" ]; then
+		log "nextboot put back; U-Boot boots the staged update"
+		return 0
+	fi
+	log "E: cannot put nextboot back (nextboot is $KX_NB): the next boot is the old image and the staged update is dropped; stage it again"
+	return 1
+}
+
+#
+# kx_exec_nextboot
+#
+# Right before kexec -e nextboot must be unset, as U-Boot leaves it before it
+# boots: either the load planned to consume it (BMC_KEXEC_DIR/nextboot) and it
+# still has that value, and it is deleted here and read back; or the load
+# planned nothing and it is still unset. Anything else fails, and exec
+# unloads the kernel and lets U-Boot boot. Sets KX_CONSUMED to the value
+# deleted, for kx_put_back.
+#
+kx_exec_nextboot() {
+	KX_CONSUMED=
+	kxl_plan=
+	if [ -e "$BMC_KEXEC_DIR/nextboot" ]; then
+		kxl_plan=$(cat "$BMC_KEXEC_DIR/nextboot") && [ -n "$kxl_plan" ] || {
+			log "cannot read $BMC_KEXEC_DIR/nextboot, normal reboot"
+			return 1
+		}
+	fi
+	kx_nextboot_read
+	case "$KX_NB" in
+	unknown)
+		log "cannot read nextboot ($(kx_oneline "$KX_NB_VALUE")), normal reboot"
+		return 1
+		;;
+	unset)
+		[ -z "$kxl_plan" ] && return 0
+		log "nextboot is no longer armed (cancelled after the load?) and the kernel loaded is the staged one, normal reboot"
+		return 1
+		;;
+	esac
+	if [ -z "$kxl_plan" ]; then
+		log "nextboot was armed after the load, U-Boot must boot it: normal reboot"
+		return 1
+	fi
+	if [ "$KX_NB_VALUE" != "$kxl_plan" ]; then
+		log "nextboot changed after the load ('$KX_NB_VALUE'), U-Boot must boot it: normal reboot"
+		return 1
+	fi
+	kxl_o=$("$FW_SETENV_BIN" nextboot 2>&1) && kxl_rc=0 || kxl_rc=$?
+	kx_rec "$FW_SETENV_BIN nextboot: exit $kxl_rc${kxl_o:+: $(kx_oneline "$kxl_o")}"
+	kx_nextboot_read
+	case "$KX_NB" in
+	unset)
+		KX_CONSUMED=$kxl_plan
+		log "nextboot consumed, as U-Boot does before it boots the staged volume"
+		return 0
+		;;
+	armed)
+		if [ "$KX_NB_VALUE" = "$kxl_plan" ]; then
+			log "cannot delete nextboot; U-Boot boots the staged update: normal reboot"
+			return 1
+		fi
+		;;
+	esac
+	log "nextboot is $KX_NB after the delete; putting it back for U-Boot: normal reboot"
+	kx_put_back "$kxl_plan" || :
+	return 1
 }
 
 # kx_loaded_no_exec LAST: the log ends in a load (LAST, without its time,
@@ -599,10 +1100,11 @@ prepare)
 	log "written: ${2:-$BMC_KEXEC_DIR}/zImage, ${2:-$BMC_KEXEC_DIR}/dtb"
 	;;
 check)
-	if reason=$(why_not); then
-		echo "a reboot now resets the board: $reason"
+	kx_decide
+	if [ -n "$KX_REASON" ]; then
+		echo "a reboot now resets the board: $KX_REASON"
 	else
-		echo "a reboot now is a kexec (unless the load fails)"
+		echo "a reboot now is a kexec into $(kx_plan) (unless the load fails)"
 	fi
 	;;
 *)

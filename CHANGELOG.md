@@ -13,6 +13,57 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.62.0] — 2026-12-18
+
+A firmware update, and its rollback, are now kexecs like any other reboot of
+the BMC, so a v2.4 board no longer switches its nodes off for them, starting
+with the update after this one. Only `/sbin/kexec-reboot` changes. bmcd 2.52.0,
+BMC-UI 4.10.0, tpi 2.1.0, Linux 6.18.67 and Buildroot 2025.02.20 are
+unchanged. A minor release, not a patch: updates take a new boot path.
+
+Tested on a v2.5 board over six reboots. An update staged and then rebooted
+into was a kexec, including one staged in the same boot that promoted the
+previous update. A rejected update rolled back by kexec too. Every node's
+uptime kept growing throughout. Not yet tested on a v2.4 board, where it
+matters: reports are welcome.
+
+Thank you, dojo-major, for the report from the Turing Pi Discord that started
+this ([#199](https://github.com/excavador-turing/BMC-Firmware/issues/199)).
+Thank you, [@j0ju](https://github.com/j0ju), for the kexec reboot of v2.58.0
+that this builds on, and to everyone with a v2.4 board who offered to test.
+
+### Fixed
+
+- **A firmware update and its rollback are kexecs too, so a v2.4 board keeps
+  its nodes powered through them
+  ([#199](https://github.com/excavador-turing/BMC-Firmware/issues/199)).**
+  `/sbin/kexec-reboot` used to refuse whenever `nextboot` was armed or the
+  boot was a tentative one, and leave those reboots to U-Boot; on a v2.4 board
+  the reset of U-Boot's path switches every node off. It now boots what U-Boot
+  would boot next. With a staged update it attaches `rootfs_new` read-only,
+  takes the kernel and device tree from its FIT and checks both against the
+  FIT's hashes, builds the command line that image's own boot script builds
+  (`ubi.block=0,rootfs_new` and `postupdate`), and deletes `nextboot` with
+  `fw_setenv` right before `kexec -e`, where U-Boot deletes it right before it
+  boots: a power cut in the tentative boot still brings back the old firmware
+  (#131). The reboot after a tentative boot, the rollback or any later reboot
+  of a promoted image, boots `rootfs` with `normalboot` the same way.
+  Everything it cannot read or does not expect falls back to U-Boot, as
+  before, and says why in `/mnt/overlay/kexec-reboot.log`: a `nextboot` other
+  than the one `osupdate` arms, a boot script of another shape, a running
+  command line its own boot script does not build, a hash mismatch, a delete
+  it cannot read back (the value is put back), a `kexec -e` that returns (put
+  back too, so U-Boot still boots the update).
+
+  The reboot into an update is run by the firmware being replaced, so this
+  takes effect from the update *after* this release: the update into this
+  release still goes through U-Boot, and on a v2.4 board still power-cycles
+  the nodes. Its rollback, if it is rejected, is already a kexec. A v2.5 board
+  kept its nodes powered either way. Not yet tested on a v2.4 board; until it
+  is, shutting the nodes down before an update on v2.4 stays the safe advice.
+  The comment in `S99postupdate` that said a rollback never power-cycles the
+  nodes now says when it does. Thanks to dojo-major for the report.
+
 ### Documented
 
 - **A firmware update still power-cycles the nodes on a v2.4 board.** v2.58.0
@@ -20,14 +71,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   update is not covered: the reboot into the staged firmware, and the rollback
   reboot if it is rejected, both go through U-Boot, and on a v2.4 board that
   reset switches every node off. v2.58.0's entry did not say so. A v2.5 board
-  keeps its nodes powered through both. The README's Reboots section now says
-  it, with the advice to shut the nodes down before an update on v2.4. The
-  comment in `S99postupdate` that says a rollback never power-cycles the nodes
-  is wrong on v2.4 too; it is corrected with the fix. Doing the update reboot
-  by kexec is
-  [#199](https://github.com/excavador-turing/BMC-Firmware/issues/199). Thank
-  you for the report from the Turing Pi Discord: an update from v2.59.0 to
-  v2.61.0 rebooted all four RK1 nodes.
+  keeps its nodes powered through both. The README's Reboots section said it,
+  with the advice to shut the nodes down before an update on v2.4; it now
+  describes the kexec of the Fixed entry above, which ends this for updates
+  from the next release on. Thank you for the report from the Turing Pi
+  Discord: an update from v2.59.0 to v2.61.0 rebooted all four RK1 nodes.
 
 ## [v2.61.0] — 2026-12-15
 
@@ -2703,7 +2751,9 @@ it comes back.
   drives the fan from it instead of a fixed persisted speed.
 - `SHA256SUMS` published per release and verified on download.
 
-[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.60.0...hive
+[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.62.0...hive
+[v2.62.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.62.0
+[v2.61.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.61.0
 [v2.60.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.60.0
 [v2.59.1]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.59.1
 [v2.59.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.59.0

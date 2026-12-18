@@ -20,11 +20,14 @@
 # either needs physical access to the board.
 #
 # So promotion is now gated on health_ok(). If the check fails we simply reboot.
-# That is all a rollback takes: u-boot boots the volume named "rootfs", which is
-# still the previous image because we have not renamed anything yet, and the
-# "nextboot" variable that steered this boot is one-shot and has already been
-# consumed by u-boot. The next boot therefore has no "postupdate" in its command
-# line and this script does nothing, so there is no reboot loop.
+# That is all a rollback takes: the reboot boots the volume named "rootfs",
+# which is still the previous image because we have not renamed anything yet,
+# and the "nextboot" variable that steered this boot is one-shot and has
+# already been consumed (by u-boot, or by /sbin/kexec-reboot right before the
+# kexec into this image, the same way). The next boot therefore has no
+# "postupdate" in its command line and this script does nothing, so there is no
+# reboot loop. The reboot itself is a kexec into "rootfs" with normalboot when
+# /sbin/kexec-reboot can build what u-boot would boot, else u-boot does it.
 #
 # The 6.18 kernel moved the switch onto the same two pins as the EEPROM and the
 # RTC (PE12/PE13), serialised by an arbiter. A switch that probes while that
@@ -41,8 +44,13 @@
 # boot must reach it again. Only a gateway that answered before is demanded: a
 # board with no gateway, or one that never answered, is not blocked.
 #
-# A false rollback costs one extra BMC reboot. That does not power-cycle the
-# compute nodes, so the cost of being wrong is small and the direction is safe.
+# A false rollback costs one extra BMC reboot. On a v2.5 board that never
+# power-cycles the compute nodes (the gpio-latch holds their power across a
+# reset). On a v2.4 board the node power hangs on the BMC chip itself, so it
+# keeps the nodes up only when the rollback reboot is a kexec; a rollback that
+# has to go through u-boot (kexec-reboot refused or failed, see its log)
+# power-cycles every node. Before BMC-Firmware#199 every rollback did, on v2.4.
+# Either way the cost of being wrong is one reboot, and the direction is safe.
 #
 # MISSING NOTES ARE A REJECTION. The stagers write every note this gate reads
 # -- and sync it -- before they arm nextboot (/sbin/osupdate, step 6), so a

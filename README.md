@@ -154,12 +154,13 @@ The first boot after an update is **tentative**. `S99postupdate` checks that
 bmcd answers on `https://127.0.0.1/` and that every compute node's switch port
 exists, and only then renames the UBI volumes to make the new image permanent.
 
-If the check fails the board reboots, and that alone is the rollback: u-boot
-boots the volume named `rootfs`, which is still the previous image because
-nothing has been renamed, and the `nextboot` variable that steered the
+If the check fails the board reboots, and that alone is the rollback: the
+reboot boots the volume named `rootfs`, which is still the previous image
+because nothing has been renamed, and the `nextboot` variable that steered the
 tentative boot is one-shot and already consumed. The boot after that carries no
 `postupdate` in its command line, so the script does nothing and there is no
-loop.
+loop. Whether that reboot is a kexec or goes through U-Boot is in
+[Reboots](#reboots).
 
 Either way it leaves its reasoning in `/mnt/overlay/postupdate.log`. That path
 is deliberate: `/var/log` is a symlink into a tmpfs, while `/mnt/overlay` is
@@ -223,19 +224,38 @@ switch them off). `/sbin/kexec-reboot` does this and logs to
 `/mnt/overlay/kexec-reboot.log`; `kexec-reboot check` says whether a reboot now
 would be a kexec.
 
-A kexec runs only when the BMC booted normally from the `rootfs` volume in the
-NAND. A BMC that booted from an SD card always reboots through U-Boot, as does
-one with a staged update, which only U-Boot can boot.
+The kexec boots what U-Boot would boot next, and nothing else:
 
-**So a firmware update power-cycles the compute modules on a v2.4 board.** The
-reboot into the new firmware goes through U-Boot, and so does the reboot back
-to the old one if the new firmware is rejected on its first boot. On a v2.4
-board the node power hangs on the BMC chip itself, so each of those reboots
-switches every node off. A v2.5 board keeps the nodes powered through both:
-its gpio-latch holds the node power across the reset. On a v2.4 board, shut
-the nodes down cleanly before you install an update. Doing the update reboot
-by kexec too is
-[#199](https://github.com/excavador-turing/BMC-Firmware/issues/199).
+| The BMC booted | `nextboot` | The kexec boots |
+|---|---|---|
+| normally, from `rootfs` in the NAND | not set | the running firmware again |
+| normally or tentatively, from the NAND | armed by this firmware's installer (a staged update) | the staged update, `rootfs_new`, as a tentative boot |
+| tentatively (the first boot after an update) | not set | `rootfs`, normally: the old firmware after a rollback, the new one once it is promoted |
+
+For a staged update it does what U-Boot does: the kernel and device tree come
+from the new firmware's own image, checked against that image's hashes; the
+kernel command line is the one the new firmware's own boot script builds; and
+`nextboot` is deleted right before the new kernel starts, so a power cut during
+the tentative boot still brings back the old firmware. Anything it cannot read
+or does not expect sends the reboot through U-Boot, as before: a boot in safe
+mode, a `nextboot` armed by anything other than this firmware's installer
+(stock firmware's, for one), a boot script of a shape it does not know, a hash
+that does not match, a `nextboot` it cannot delete, a kexec that fails. The log
+says which. The SD card installer always reboots through U-Boot.
+
+**On a v2.4 board, an update keeps the compute modules powered only when the
+firmware being replaced has this.** The reboot into a staged update is run by
+the firmware that is running, so the update *into* the first release with it
+(the one after v2.61.0) still goes through U-Boot, and that one reboot switches
+every node off, as every update did before:
+[#199](https://github.com/excavador-turing/BMC-Firmware/issues/199). From that
+release on, the update reboot and the rollback reboot are kexecs, and the nodes
+keep their power unless the log above shows a fallback to U-Boot. On a v2.4
+board the node power hangs on the BMC chip itself, so any reboot that goes
+through U-Boot switches the nodes off; until you have seen an update go through
+without that on your board, shut the nodes down cleanly before you install
+one. A v2.5 board keeps the nodes powered through every reboot either way: its
+gpio-latch holds the node power across the reset.
 
 To get one normal reboot through U-Boot instead, for example so that U-Boot can
 pick up an SD card (an installer, or a fresh image):
@@ -254,7 +274,8 @@ A tentative image that *hangs* before reaching `S99postupdate` is not covered
 by the gate — that is what the watchdog in the Plan section is for. Cut power:
 promotion never happened, so the board comes back on the previous image. Note
 that this hard-cuts the compute modules, which a normal firmware update does
-not.
+not on a v2.5 board, nor on a v2.4 board whose update reboots are kexecs (see
+[Reboots](#reboots)).
 
 Failing that, write a released `-sdcard-*.img` to an SD card, insert it,
 power-cycle to let it reinstall, then remove the card and power-cycle again.
