@@ -324,5 +324,5 @@ sha256  0e1079132157d3c3085dc90020464a42ebc57735dec818126de276974410f75f  bmcd-1
 # its chain across a restart (bmcd#106, by @logic); serde_json 1.0.157
 # (bmcd#107, RUSTSEC-2026-0649, -0650, -0659).
 #
-# Placeholder until CI's own container reports the got line.
-sha256  0000000000000000000000000000000000000000000000000000000000000000  bmcd-11376671434292c71ddecbbe2a47c35c145b797c-cargo2.tar.gz
+# Measured by CI's own container (run 50283501007).
+sha256  473b8dfe4fc722b11c9f3f5d522581c010ac03deed12d4fd6ba1826a5e3d1b67  bmcd-11376671434292c71ddecbbe2a47c35c145b797c-cargo2.tar.gz
