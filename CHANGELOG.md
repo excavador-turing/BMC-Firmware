@@ -13,6 +13,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.62.0] — 2026-12-18
+
+A firmware update, and its rollback, are now kexecs like any other reboot of
+the BMC, so a v2.4 board no longer switches its nodes off for them, starting
+with the update after this one. Only `/sbin/kexec-reboot` changes. bmcd 2.52.0,
+BMC-UI 4.10.0, tpi 2.1.0, Linux 6.18.67 and Buildroot 2025.02.20 are
+unchanged. A minor release, not a patch: updates take a new boot path.
+
+Tested on a v2.5 board over six reboots. An update staged and then rebooted
+into was a kexec, including one staged in the same boot that promoted the
+previous update. A rejected update rolled back by kexec too. Every node's
+uptime kept growing throughout. Not yet tested on a v2.4 board, where it
+matters: reports are welcome.
+
+Thank you, dojo-major, for the report from the Turing Pi Discord that started
+this ([#199](https://github.com/excavador-turing/BMC-Firmware/issues/199)).
+Thank you, [@j0ju](https://github.com/j0ju), for the kexec reboot of v2.58.0
+that this builds on, and to everyone with a v2.4 board who offered to test.
+
 ### Fixed
 
 - **A firmware update and its rollback are kexecs too, so a v2.4 board keeps
@@ -2732,7 +2751,9 @@ it comes back.
   drives the fan from it instead of a fixed persisted speed.
 - `SHA256SUMS` published per release and verified on download.
 
-[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.60.0...hive
+[Unreleased]: https://github.com/excavador-turing/BMC-Firmware/compare/v2.62.0...hive
+[v2.62.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.62.0
+[v2.61.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.61.0
 [v2.60.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.60.0
 [v2.59.1]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.59.1
 [v2.59.0]: https://github.com/excavador-turing/BMC-Firmware/releases/tag/v2.59.0
