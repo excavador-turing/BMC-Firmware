@@ -126,9 +126,21 @@ jobs:
   # (docs/architecture.md, "The toolchain is built once per change to it").
   #
   # A pull request from ANOTHER repository has no token that can push a
-  # package, so it skips this and the build job builds the toolchain itself,
-  # as before. Nothing is silently different: the build report names which
-  # it was.
+  # package, but it does not need one to USE the image: ghcr.io/<owner>/
+  # bmc-toolchain is public, and the existence check below is anonymous
+  # (checked 2026-12-18: an anonymous pull token and an anonymous manifest
+  # request for the current tc-<id> both answered 200). This job used to be
+  # skipped for such a pull request, which then built GCC from source (~30 min)
+  # without ccache or sccache, and its build job took 37-59 min against 11-12
+  # for an own run. Now every run takes ONE path through here, and the only
+  # thing a fork cannot do is BUILD a missing image: then the job reports no
+  # image, and the build job builds the toolchain itself, as before. Nothing
+  # is silently different: the build report names which it was.
+  #
+  # No login happens unless there is something to push, so a fork's run
+  # touches no token at all. If the package were ever made private again the
+  # existence check would say "missing" and an own run would rebuild and push
+  # it; a fork would build from source. Slow, not wrong.
   #
   # "Another repository" is spelled out as a name comparison, and not as
   # `head.repo.fork`, because THIS repository is a fork -- of
@@ -139,16 +151,17 @@ jobs:
   toolchain:
     name: prebuilt toolchain image
     needs: gate
-    if: >-
-      needs.gate.outputs.build == 'true' &&
-      (github.event_name != 'pull_request' ||
-       github.event.pull_request.head.repo.full_name == github.repository)
+    if: needs.gate.outputs.build == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+      packages: write   # a fork's token is read-only whatever this says
+    env:
+      CAN_PUSH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+      SAVE_CACHE: ${{ github.ref_type != 'tag' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     outputs:
-      image: ${{ steps.name.outputs.image }}
+      # Empty when no image exists and this run cannot build one.
+      image: ${{ steps.use.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -159,24 +172,33 @@ jobs:
           echo "image=ghcr.io/${{ github.repository_owner }}/bmc-toolchain:tc-${id}" >> "$GITHUB_OUTPUT"
           echo "toolchain id: ${id}"
 
-      - name: log in to the registry
-        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-
+      # Anonymous, deliberately: the same answer for an own run and a fork's.
       - name: does it exist already
         id: have
         run: |
-          if docker manifest inspect "${{ steps.name.outputs.image }}" > /dev/null 2>&1; then
+          image="${{ steps.name.outputs.image }}"
+          if docker manifest inspect "$image" > /dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "toolchain: ${{ steps.name.outputs.image }} exists; nothing to build" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "toolchain: $image exists; nothing to build" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$CAN_PUSH" = "true" ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "toolchain: $image does not exist; building it" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "toolchain: ${{ steps.name.outputs.image }} does not exist; building it" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "toolchain: $image does not exist and a pull request from another repository cannot push it; the build job builds the toolchain from source" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: log in to the registry
+        if: steps.have.outputs.build == 'true'
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       # The same two caches the build uses, restore only: the sources of
       # gcc, glibc and binutils are in dl/, and ccache knows their objects.
       - name: restore Buildroot downloads
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dl
@@ -185,7 +207,7 @@ jobs:
             br-dl-
 
       - name: restore ccache
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
@@ -194,21 +216,21 @@ jobs:
             br-ccache-
 
       - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
       - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
         with:
           context: .
           tags: buildroot_local:latest
           load: true
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: ${{ env.SAVE_CACHE == 'true' && 'type=gha,mode=max' || '' }}
           push: false
         env:
           DOCKER_BUILD_SUMMARY: false
 
       - name: build the toolchain and package it
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
         uses: addnab/docker-run-action@4f65fabd2431ebc8d299f8e5a018d79a769ae185 # v3
         with:
           image: buildroot_local:latest
@@ -225,29 +247,37 @@ jobs:
       # Plain `docker build`, not buildx: the toolchain image is FROM the
       # image loaded above, which the buildx container driver cannot see.
       - name: push the toolchain image
-        if: steps.have.outputs.exists == 'false'
+        if: steps.have.outputs.build == 'true'
         run: |
           docker build -f Dockerfile.toolchain --build-arg BASE=buildroot_local:latest \
             -t "${{ steps.name.outputs.image }}" .
           docker push "${{ steps.name.outputs.image }}"
           echo "pushed ${{ steps.name.outputs.image }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # The last step, so a failed push is a failed job and not an image
+      # name the build job would then try to pull.
+      - name: hand the image to the build job
+        id: use
+        run: |
+          if [ "${{ steps.have.outputs.exists }}" = "true" ] || [ "${{ steps.have.outputs.build }}" = "true" ]; then
+            echo "image=${{ steps.name.outputs.image }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "image=" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
-    # always(): `toolchain` is skipped for a fork's pull request, and a
-    # skipped need would skip this job too. The conditions below say what
-    # must actually hold.
+    # No always(): `toolchain` runs whenever `gate` says build, and now fails
+    # the run instead of being skipped for a fork. A skipped need (the gate
+    # said no) skips this job too, which is what is wanted.
     needs: [gate, pins, toolchain]
-    if: >-
-      always() &&
-      needs.gate.outputs.build == 'true' &&
-      needs.pins.result == 'success' &&
-      (needs.toolchain.result == 'success' || needs.toolchain.result == 'skipped')
+    if: needs.gate.outputs.build == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write   # the release step; nothing else writes
-      packages: read    # the toolchain image
+      # No `packages: read`: the toolchain image is public and pulled anonymously.
     env:
-      # Empty when the toolchain job did not run (a fork's pull request);
+      # Empty when no image exists for this toolchain and the run could not
+      # build one (a fork's pull request that changed the toolchain inputs);
       # then the build image is built here and the toolchain from source.
       TOOLCHAIN_IMAGE: ${{ needs.toolchain.outputs.image }}
       RUST_LOG: ${{ inputs.logLevel }}
@@ -380,12 +410,12 @@ jobs:
             br-sccache-
 
       # The toolchain image carries the build image, so with one there is
-      # nothing to build here; without one (a fork's pull request) the
-      # build image is built as it always was.
+      # nothing to build here; without one (a fork's pull request that
+      # changed the toolchain) the build image is built as it always was.
+      # Anonymous: no login, so a fork's run carries no token on this path.
       - name: pull the toolchain image
         if: env.TOOLCHAIN_IMAGE != ''
         run: |
-          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker pull "$TOOLCHAIN_IMAGE"
           docker tag "$TOOLCHAIN_IMAGE" buildroot_local:latest
 
