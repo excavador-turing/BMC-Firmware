@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **`post_build_nomodprobe.sh` fails the build if `S10mdev` is left wrong.**
+  After the coldplug range is deleted, the script still has to start mdev
+  and must not still run `modprobe`.
+
 ### Fixed
 
 - **An update staged after a promotion can be cancelled without a reboot.**
