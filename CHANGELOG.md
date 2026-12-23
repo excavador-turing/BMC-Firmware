@@ -30,6 +30,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that a gate which never writes the mark, or an `osunstage` that ignores it,
   is caught.
 
+- **The kernel clock is read from the battery-backed PCF8563 at boot.** Until
+  chrony had an answer the clock stayed at 1970. The Linux device tree already
+  aliases that chip to `rtc0` and the SoC clock to `rtc1`, and the kernel
+  options that read `rtc0` at boot and write the disciplined time back were
+  already the defaults. They are now named in the defconfig, so a later
+  default cannot drop them. An init script also reads whichever `rtcN` is the
+  PCF8563, and when that is not `rtc0` it writes the disciplined time back to
+  that chip once chrony is synchronised. It does not hardcode `rtc1`. A v2.4
+  board has no PCF8563 and the script does nothing. The time card is unchanged.
+
 ## [v2.62.1] — 2026-12-18
 
 Pins **bmcd 2.52.1** (v2.62.0 had 2.52.0). BMC-UI 4.10.0, tpi 2.1.0, Linux

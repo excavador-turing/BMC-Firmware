@@ -201,6 +201,13 @@ CONFIG_LEDS_CLASS=y
 CONFIG_LEDS_GPIO=y
 CONFIG_RTC_CLASS=y
 CONFIG_RTC_DRV_PCF8563=y
+# The Linux DTB aliases rtc0 to the battery-backed PCF8563 and rtc1 to the
+# SoC clock, which resets. Read the kernel clock from rtc0 at boot and write
+# the disciplined time back to that same chip. Do not name rtc1.
+CONFIG_RTC_SYSTOHC=y
+CONFIG_RTC_SYSTOHC_DEVICE="rtc0"
+CONFIG_RTC_HCTOSYS=y
+CONFIG_RTC_HCTOSYS_DEVICE="rtc0"
 CONFIG_DMADEVICES=y
 CONFIG_DMA_SUN6I=y
 # CONFIG_VIRTIO_MENU is not set
