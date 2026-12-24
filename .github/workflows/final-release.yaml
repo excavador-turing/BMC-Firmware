@@ -1,0 +1,146 @@
+# Turns a candidate that was tested on a real board into a firmware release.
+#
+# TWO ACTS OF A PERSON, and nothing else can start it:
+#
+#   1. start this workflow with the name of the candidate;
+#   2. approve the job `release` in the environment `firmware-release`.
+#
+# APPROVING MEANS: I flashed this candidate on a real board, it passed the checks
+# in docs/releasing.md, and I want every board on the `stable` channel to be
+# offered it. No workflow can check the first half, so it asks.
+#
+# What is released is what was tested: the job refuses if anything that reaches
+# the board changed on hive after the candidate. Only the changelog heading is
+# added.
+name: Final release
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: The tested candidate, vX.Y.Z-rc.N
+        type: string
+        required: true
+
+concurrency:
+  group: firmware-tags
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: may this candidate be released
+    if: github.ref == 'refs/heads/hive'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the rules of the environment
+    steps:
+      # GitHub creates an environment that does not exist, without any rule, and
+      # the job below would then run unasked. So look first.
+      - name: the environment asks a person
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/firmware-release" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length' \
+            2>/dev/null) || reviewers=0
+          if ! [ "${reviewers:-0}" -gt 0 ] 2>/dev/null; then
+            echo "::error::the environment firmware-release has no required reviewer (docs/releasing.md says how to set it). Nothing is released without one."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: the candidate is the image that would be released
+        id: final
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          set -euo pipefail
+          python3 scripts/firmware_release.py final "$CANDIDATE"
+
+      - name: every pin is still the latest
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ steps.final.outputs.tag }}
+        run: GITHUB_REF="refs/tags/$TAG" GITHUB_TOKEN="$TOKEN" ./tests/pins-are-current.sh
+
+      - name: its pre-release was published, so there was something to flash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+          TAG: ${{ steps.final.outputs.tag }}
+        run: |
+          set -euo pipefail
+          state=$(gh release view "$CANDIDATE" --repo "$GITHUB_REPOSITORY" \
+                    --json isDraft,isPrerelease --jq '"\(.isDraft) \(.isPrerelease)"')
+          [ "$state" = "false true" ] || { echo "::error::$CANDIDATE is not a published pre-release"; exit 1; }
+          {
+            echo "### $CANDIDATE would become $TAG"
+            echo
+            echo "Approve only if you flashed $CANDIDATE on a real board and it passed the"
+            echo "checks in docs/releasing.md. Every board on the \`stable\` channel is offered it."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: release
+    needs: check
+    runs-on: ubuntu-latest
+    environment: firmware-release # waits here for the approval
+    permissions:
+      contents: write # the changelog heading and the tag
+      actions: write # starts build.yml on it
+    steps:
+      # The commit `check` looked at. If hive moved while this waited, the push
+      # below is refused and nothing is released; start it again.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: write the changelog heading
+        id: final
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          set -euo pipefail
+          python3 scripts/firmware_release.py final "$CANDIDATE"
+
+      # Again: the approval may have taken a day, and a component may have
+      # released in it.
+      - name: every pin is still the latest
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ steps.final.outputs.tag }}
+        run: GITHUB_REF="refs/tags/$TAG" GITHUB_TOKEN="$TOKEN" ./tests/pins-are-current.sh
+
+      - name: commit, tag, push
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          TAG: ${{ steps.final.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --quiet || git commit -q -a -m "$TAG" -m "The changelog heading. The image is $CANDIDATE, tested on a board."
+          git tag -a "$TAG" -m "$TAG, tested as $CANDIDATE"
+          git push --atomic origin HEAD:refs/heads/hive "refs/tags/$TAG"
+
+      - name: build it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.final.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f logLevel=info; then
+            echo "::error::$TAG is pushed and its build did not start. Run: gh workflow run build.yml --repo $GITHUB_REPOSITORY --ref $TAG -f logLevel=info"
+            exit 1
+          fi
+          echo "Tagged $TAG and started build.yml on it." >> "$GITHUB_STEP_SUMMARY"

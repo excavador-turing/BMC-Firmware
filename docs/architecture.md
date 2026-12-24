@@ -186,15 +186,18 @@ placement as SQU-185.
 
 ## When you change something
 
-- **A bmcd change reaches a board only through a pin bump.** Recompute the
-  vendored archive's hash with `just bmcd-hash`, **before the first push**. It
-  runs `make bmcd-source` in the prebuilt toolchain image CI builds in
+- **A bmcd or tpi change reaches a board only through a pin bump.** The
+  workflow `component-pins.yaml` opens that pull request after a release of
+  either, with the sum already measured ([releasing.md](releasing.md)). By hand,
+  recompute the vendored archive's hash with `just bmcd-hash` or `just
+  tpi-hash`, **before the first push**. It runs `make <package>-source` in the
+  prebuilt toolchain image CI builds in
   (`ghcr.io/<owner>/bmc-toolchain:tc-<id>`, named by `scripts/toolchain-id.sh`),
   from a fresh Buildroot with **no `local.mk`** and no earlier download: the
   hash is toolchain-dependent, and one computed with an override or a stale
-  archive in place describes your workstation. It prints the `bmcd.hash` line;
-  paste it under a comment for the release. The pull request then builds green
-  on its first run instead of failing at `bmcd` with `has wrong sha256 hash`.
+  archive in place describes your workstation. It prints the line for the
+  `.hash` file; paste it under a comment for the release. The pull request then
+  builds green on its first run instead of failing with `has wrong sha256 hash`.
   If no image exists for the current toolchain id (a toolchain input just
   changed and CI has not pushed the new image) the recipe stops and says so;
   the fallback is the old way: push with an all-zero placeholder line, let the
@@ -214,6 +217,12 @@ placement as SQU-185.
 A change reaches a reader through up to eight places, in this order, and a
 release is not done until each has moved or been checked. Written down on
 2026-09-23 after the fleet was found four interface releases behind.
+
+The versions, tags, pins and sums of steps 1 to 3 are done by workflows, and
+[releasing.md](releasing.md) says which part is still a person's: writing the
+changelog entry, choosing a minor or major version, merging, testing on a board,
+and approving the final release. The steps below still say what each of them has
+to be.
 
 1. **bmcd** — a test that fails on the old code (put the old file back and
    watch it fail), `just check`, changelog, version, lockfile, tag; the squash
