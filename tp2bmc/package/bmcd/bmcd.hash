@@ -334,3 +334,11 @@ sha256  0e1079132157d3c3085dc90020464a42ebc57735dec818126de276974410f75f  bmcd-1
 #
 # Measured by CI's own container (run 50283501007).
 sha256  473b8dfe4fc722b11c9f3f5d522581c010ac03deed12d4fd6ba1826a5e3d1b67  bmcd-11376671434292c71ddecbbe2a47c35c145b797c-cargo2.tar.gz
+#
+# 2.53.0 (1c3650c3, tag v2.53.0), from 2.52.1. Safer logins, uploads and file
+# writes (bmcd#103, #111 to #120, #127, by @danste22), and a metrics scrape that
+# no longer reads the U-Boot environment from flash (BMC-Firmware#244).
+#
+# Measured 2026-12-24 with `just bmcd-hash`'s script in CI's own container
+# (tc-718cfd85b5f7cea6, rustc 1.98.1).
+sha256  2e1656b977ce133c560ba6706abcf84c93a2773c7df39a5a7717e732b23031f9  bmcd-1c3650c3773e4e9ebe8d3ed3800b41cbc2b7980e-cargo2.tar.gz

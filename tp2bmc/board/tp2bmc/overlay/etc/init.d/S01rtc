@@ -1,0 +1,81 @@
+#!/bin/sh
+#
+# Read the battery-backed PCF8563 into the kernel clock.
+#
+# The Linux device tree aliases that chip to rtc0 and the SoC clock to rtc1.
+# U-Boot's device tree does the opposite, and a board that booted the wrong
+# tree would otherwise sit at 1970 until chrony heard from the network. This
+# matches the chip by name, so it never hardcodes rtc1. A v2.4 board has no
+# PCF8563 and there is nothing to do.
+#
+# The kernel also reads rtc0 at boot and writes the disciplined time back
+# there (HCTOSYS / SYSTOHC). When this chip is rtc0, that is the same clock.
+# When it is not, hwclock writes the disciplined time back to the chip once
+# chrony has an answer.
+
+# Overridable only so tests/rtc-boot.sh can run this without a board.
+SYS_RTC=${SYS_RTC:-/sys/class/rtc}
+DATE_BIN=${DATE_BIN:-date}
+HWCLOCK_BIN=${HWCLOCK_BIN:-hwclock}
+CHRONYC_BIN=${CHRONYC_BIN:-chronyc}
+SYNC_SLEEP=${SYNC_SLEEP:-10}
+
+# The times worth believing, in seconds since 1970. Before 2022-01-01 the chip
+# lost its battery. Past 2038-01-19 the kernel refuses to set its clock from an
+# RTC (RTC_HCTOSYS_TIME32_LIMIT), and so does this: S94bmcd issues the board's
+# certificate from this clock, and one dated decades ahead stays unusable after
+# chrony has corrected the time.
+OLDEST=1640995200
+NEWEST=2147483647
+
+battery() {
+	for rtc in "$SYS_RTC"/rtc*; do
+		[ -r "$rtc/name" ] || continue
+		name=$(cat "$rtc/name" 2>/dev/null || true)
+		case "$name" in
+		*pcf8563*|*PCF8563*)
+			basename "$rtc"
+			return 0
+			;;
+		esac
+	done
+	return 1
+}
+
+case "$1" in
+start|"")
+	node=$(battery) || exit 0
+	# One read, not the date and then the time: those two can fall on either
+	# side of midnight. The driver refuses the read when the chip says its
+	# supply dropped, and that leaves this empty.
+	now=$(cat "$SYS_RTC/$node/since_epoch" 2>/dev/null || true)
+	case "$now" in
+	''|*[!0-9]*) now=0 ;;
+	esac
+	# Out of range or unreadable: leave the kernel clock alone. chrony sets
+	# it, and the write-back stores that in the chip.
+	if [ "$now" -ge "$OLDEST" ] && [ "$now" -le "$NEWEST" ]; then
+		"$DATE_BIN" -u -s "@$now" >/dev/null 2>&1 || true
+	fi
+	if [ "$node" != rtc0 ] && command -v "$HWCLOCK_BIN" >/dev/null 2>&1; then
+		(
+			i=0
+			while [ "$i" -lt 30 ]; do
+				i=$((i + 1))
+				sleep "$SYNC_SLEEP"
+				"$CHRONYC_BIN" tracking 2>/dev/null | grep -q 'Leap status.*Normal' || continue
+				"$HWCLOCK_BIN" --utc --systohc --rtc "/dev/$node" && exit 0
+			done
+		) >/dev/null 2>&1 &
+	fi
+	;;
+stop)
+	;;
+restart|reload)
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac

@@ -13,6 +13,65 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.63.0] — 2026-12-24
+
+**Fixes, most of them from the community.** A metrics scrape no longer reads the
+flash each time, the kernel leaves off a flash read mode that is under
+suspicion, logins are harder to guess, and a staged update can be cancelled in
+one case where it could not.
+
+Pins **bmcd 2.53.0** (v2.62.1 had 2.52.1), **tpi 3.0.0** (2.1.0) and **BMC-UI
+4.10.1** (4.10.0). Linux 6.18.67, with one change to its SPI NAND driver, and
+Buildroot 2025.02.20 are unchanged.
+
+Thank you, Daniel Steinhauf ([@danste22](https://github.com/danste22)), who
+reported and fixed most of what is in this release, in all four repositories.
+Thank you, Mike Nason ([@nason](https://github.com/nason)), for the
+measurements in
+[#244](https://github.com/excavador-turing/BMC-Firmware/issues/244). Thank you,
+Ayuei ([@Ayuei](https://github.com/Ayuei)), for the CM5 measurements. Thank
+you, "Tea, Earl Grey, Hot" from the Turing Pi Discord, for the question about
+the case fan.
+
+Tested on a v2.5.1 board, updated from v2.61.0: the image passed every check of
+the promotion gate, and all four nodes kept running. With a scrape every minute,
+the old firmware read the flash each time; the new one did not read it once in
+102 seconds. Not tested on a v2.4 board.
+
+### Before you update
+
+- **`tpi` 3.0.0 can break a script, on the board too.** A command the board
+  refuses now exits 1, where it used to exit 0. From a computer, `-a v1` with a
+  login needs `--allow-cleartext-auth`, and `--insecure` no longer uses the
+  saved login. The
+  [tpi notes](https://github.com/excavador-turing/tpi/blob/hive/CHANGELOG.md)
+  have the full list.
+- **API flags read their value.** `force=0` and `allow_downgrade=0` now mean no.
+  They used to mean yes. A value the board does not know is refused.
+- **Changing the password signs out every open session**, the browser you did
+  it from included.
+- **A node stays off for five seconds on a reset and around a flash**, so that
+  a CM5 starts again.
+- **A settings backup still needs care.** It now leaves out the usual SSH
+  private keys and shell history, but it cannot recognise every key. Keep a
+  backup as private as the board itself.
+
+### Changed
+
+- **bmcd 2.53.0**
+  ([notes](https://github.com/excavador-turing/bmcd/blob/hive/CHANGELOG.md)):
+  a scrape of `/metrics` no longer runs `fw_printenv`, wrong passwords share
+  one limit across addresses, a new password cannot carry a second line into
+  `chpasswd`, settings files survive a power cut while they are written, and an
+  upload longer than it declared is refused.
+- **tpi 3.0.0**: `--password-file` and `--password-stdin`, refusals that exit
+  non-zero, and control characters from a server no longer reach the terminal.
+- **BMC-UI 4.10.1**
+  ([notes](https://github.com/excavador-turing/BMC-UI/blob/hive/CHANGELOG.md)):
+  changing the factory password opens the board's pages at once, a clock offset
+  of microseconds is shown as such, and the Cooling page says so when the board
+  has no fan it can control.
+
 ### Fixed
 
 - **An update staged after a promotion can be cancelled without a reboot.**
@@ -29,6 +88,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   promoted, pending and unreadable cases, and the mutation step now checks
   that a gate which never writes the mark, or an `osunstage` that ignores it,
   is caught.
+
+- **The battery-backed clock is read at boot under whatever number it has.**
+  On a v2.5 board the kernel already set its clock from the PCF8563 at boot,
+  because that chip is `rtc0` in the Linux device tree; both our boards log it
+  on v2.61.0. The kernel options behind that are now named in the defconfig, so
+  a later default cannot drop them. New is an init script that looks for the
+  PCF8563 by name. If the chip comes up under another number, the script still
+  reads it, and once chrony is synchronised it writes the time back to that
+  chip, in UTC. It ignores a time before 2022 (a dead battery) or past January
+  2038, the limit the kernel applies too. A v2.4 board has no PCF8563, so there
+  the clock still starts in 1970 until chrony answers. Thank you, Daniel
+  Steinhauf ([@danste22](https://github.com/danste22)), for the report and the
+  change
+  ([#241](https://github.com/excavador-turing/BMC-Firmware/issues/241),
+  [#242](https://github.com/excavador-turing/BMC-Firmware/pull/242)).
+
+- **The kernel no longer uses continuous read on the Macronix SPI NAND of a
+  v2.5 board.** On one v2.5.1 board every uncached flash read began to time out
+  (`ubi_io_read: error -110`) twice in a week, and only cutting board power
+  cleared it. **The cause is suspected, not proven**: the failing reads used
+  the chip's continuous read mode, and nobody has reproduced the fault on
+  demand. The mode is now off for MX35LF2GE4AD, and for MX35UF2GE4AC, the
+  only other Macronix chip with the same size, page and OOB that had it on.
+  The kernel still clears the mode at
+  boot, because these chips keep it across a reset. **Large flash reads are
+  about four times slower** on a board with one of these chips: reading the whole
+  47 MB firmware volume took 6.8 s, from 1.75 s. The boot took 0.3 s longer. The 128 MiB chip of a v2.4 board never used the mode. If you see
+  the error on this release, please say so in
+  [#244](https://github.com/excavador-turing/BMC-Firmware/issues/244). Thank
+  you, [@nason](https://github.com/nason), for the report and the
+  measurements that point at it.
 
 ## [v2.62.1] — 2026-12-18
 

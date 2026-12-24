@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Oleg Tsarev <oleg@tsarev.id>
+Date: Thu, 24 Dec 2026 12:00:00 +0100
+Subject: [PATCH] mtd: spinand: macronix: do not use continuous read on two
+ 2 Gbit chips
+
+On a Turing Pi 2 v2.5.1, every uncached read of the SPI NAND began to fail
+with -110 (ETIMEDOUT) twice in one week, and did not recover until board
+power was cut. The chip stopped reporting ready. UBI reads 64 KiB at a
+time, and those reads use the continuous read mode of the chip.
+
+THE CAUSE IS SUSPECTED, NOT PROVEN. Nobody has reproduced the fault on
+demand, the report comes from one board, and a weak chip on that board is
+not ruled out. What points at continuous read: the failing reads are the
+ones that use it, and a patch sent to linux-mtd in June 2025 turned it off
+for MX35LFxGE4AD after UBI read errors (-5, not -110) on another SoC. The
+maintainers suspected the SPI controller there, and mainline still enables
+the mode.
+
+Stop using the mode on the chips with the geometry in the report (256 MiB,
+2048-byte pages, 64-byte OOB, 128 KiB blocks) that enable it:
+
+  MX35LF2GE4AD  ID 0x26 0x03  3.3 V, the chip the report believes it has
+  MX35UF2GE4AC  ID 0xa2 0x01  1.8 V, same geometry; covered because the
+                              chip ID has not been read
+
+The other Macronix entries with this geometry do not enable the mode, and
+neither does MX35LF1GE4AB, the 128 MiB chip of a v2.4 board.
+
+Do not simply drop SPINAND_CONT_READ from the two entries. The core clears
+the continuous read bit at probe only for a chip that has set_cont_read.
+These chips keep the bit across a soft reset, and with the bit set the OOB
+area cannot be read and good blocks look bad. An update or a reboot from a
+kernel that used the mode may leave it set. So keep the callback, and add
+a flag that keeps cont_read_possible false: the bit is cleared at probe
+and never set again.
+
+Reads then take the page by page path, which every chip without the mode
+already uses. It returns the same data and the same bitflip count, and it
+also does read retry, which the continuous path does not. Large reads are
+slower. By how much has not been measured on a board.
+
+Link: https://github.com/excavador-turing/BMC-Firmware/issues/244
+Link: https://lists.infradead.org/pipermail/linux-mtd/2025-June/109707.html
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Oleg Tsarev <oleg@tsarev.id>
+---
+diff --git a/drivers/mtd/nand/spi/core.c b/drivers/mtd/nand/spi/core.c
+index d320f6a..14a1d2f 100644
+--- a/drivers/mtd/nand/spi/core.c
++++ b/drivers/mtd/nand/spi/core.c
+@@ -867,7 +867,13 @@ static void spinand_cont_read_init(struct spinand_device *spinand)
+ 	if (spinand->set_cont_read &&
+ 	    (engine_type == NAND_ECC_ENGINE_TYPE_ON_DIE ||
+ 	     engine_type == NAND_ECC_ENGINE_TYPE_NONE)) {
+-		spinand->cont_read_possible = true;
++		/*
++		 * A chip with SPINAND_NO_CONT_READ never uses the mode, but it
++		 * still needs the bit cleared below: the kernel that ran
++		 * before this one may have left it set.
++		 */
++		spinand->cont_read_possible =
++			!(spinand->flags & SPINAND_NO_CONT_READ);
+ 
+ 		/*
+ 		 * Ensure continuous read is disabled on probe.
+diff --git a/drivers/mtd/nand/spi/macronix.c b/drivers/mtd/nand/spi/macronix.c
+index edf63b9..cbd12ba 100644
+--- a/drivers/mtd/nand/spi/macronix.c
++++ b/drivers/mtd/nand/spi/macronix.c
+@@ -184,7 +184,7 @@ static const struct spinand_info macronix_spinand_table[] = {
+ 		     SPINAND_INFO_OP_VARIANTS(&read_cache_variants,
+ 					      &write_cache_variants,
+ 					      &update_cache_variants),
+-		     SPINAND_HAS_QE_BIT,
++		     SPINAND_HAS_QE_BIT | SPINAND_NO_CONT_READ,
+ 		     SPINAND_ECCINFO(&mx35lfxge4ab_ooblayout,
+ 				     macronix_ecc_get_status),
+ 		     SPINAND_CONT_READ(macronix_set_cont_read),
+@@ -388,7 +388,7 @@ static const struct spinand_info macronix_spinand_table[] = {
+ 		     SPINAND_INFO_OP_VARIANTS(&read_cache_variants,
+ 					      &write_cache_variants,
+ 					      &update_cache_variants),
+-		     SPINAND_HAS_QE_BIT,
++		     SPINAND_HAS_QE_BIT | SPINAND_NO_CONT_READ,
+ 		     SPINAND_ECCINFO(&mx35lfxge4ab_ooblayout,
+ 				     macronix_ecc_get_status),
+ 		     SPINAND_CONT_READ(macronix_set_cont_read)),
+diff --git a/include/linux/mtd/spinand.h b/include/linux/mtd/spinand.h
+index 3f2229b..c5610cf 100644
+--- a/include/linux/mtd/spinand.h
++++ b/include/linux/mtd/spinand.h
+@@ -415,6 +415,7 @@ struct spinand_ecc_info {
+ #define SPINAND_HAS_PROG_PLANE_SELECT_BIT		BIT(2)
+ #define SPINAND_HAS_READ_PLANE_SELECT_BIT		BIT(3)
+ #define SPINAND_NO_RAW_ACCESS				BIT(4)
++#define SPINAND_NO_CONT_READ				BIT(5)
+ 
+ /**
+  * struct spinand_ondie_ecc_conf - private SPI-NAND on-die ECC engine structure
