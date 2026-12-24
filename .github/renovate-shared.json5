@@ -67,6 +67,14 @@
       addLabels: ["major"],
     },
     {
+      description: "0.5 to 0.6 may break as much as 1 to 2 does: not in the weekly group, but one by one",
+      matchManagers: ["cargo", "npm"],
+      matchCurrentVersion: "/^0\\./",
+      matchUpdateTypes: ["minor"],
+      groupName: null,
+      addLabels: ["major"],
+    },
+    {
       description: "GitHub Actions, all of them together, major versions too: CI on the pull request runs them",
       matchManagers: ["github-actions"],
       groupName: "GitHub Actions",
@@ -79,6 +87,11 @@
         "BMC-Firmware, bmcd and tpi together.",
       ],
       matchDatasources: ["rust-version"],
+      enabled: false,
+    },
+    {
+      description: "Where a job names its runner image (`ubuntu-24.04`) it has a reason, written beside it. It moves by hand",
+      matchDatasources: ["github-runners"],
       enabled: false,
     },
     {
