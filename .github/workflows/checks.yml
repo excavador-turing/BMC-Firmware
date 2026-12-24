@@ -463,6 +463,19 @@ jobs:
       - name: validate the published dashboard
         run: sh tests/dashboard.sh
 
+  # The scripts that move the pins and name the tags. Their workflows run with a
+  # token that can push, on a schedule nobody watches, so the decisions are
+  # tested here: small repositories, no network, no docker.
+  release-scripts:
+    name: the release scripts decide correctly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - run: python3 scripts/test_release_scripts.py
+
+      - run: shellcheck --severity=warning scripts/cargo-hash.sh scripts/cargo-hash-in-ci-image.sh
+
   # The CI fragment states what the prebuilt toolchain IS; a stale
   # statement is refused by Buildroot twelve minutes into a build. This
   # reads the same facts from the defconfig, offline.

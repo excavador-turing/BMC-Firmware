@@ -1,0 +1,19 @@
+// Renovate for this repository: the GitHub Actions, and nothing else.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["github>excavador-turing/BMC-Firmware//.github/renovate-shared.json5"],
+
+  // A list of what is allowed, so that a new kind of file is not picked up by
+  // accident. Left out on purpose, and moved by hand:
+  //
+  //   Buildroot (scripts/configure.sh) and the kernel (the defconfig): each
+  //     carries patches that have to be ported, and each needs a real board to
+  //     test. Renovate can do neither.
+  //   tp2bmc/package/*: every version there has a sum beside it in a .hash file,
+  //     and the bmcd and tpi sums come out of our own toolchain. The workflow
+  //     component-pins.yaml moves bmcd, tpi and BMC-UI with their sums.
+  //   Dockerfile, the base image and the tools in it: any change to that file
+  //     is a new cross-toolchain (scripts/toolchain-id.sh hashes it), and the
+  //     tools have sums of their own.
+  enabledManagers: ["github-actions"],
+}

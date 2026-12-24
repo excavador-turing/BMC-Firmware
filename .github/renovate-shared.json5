@@ -1,0 +1,103 @@
+// The Renovate rules shared by bmcd, tpi, BMC-UI, BMC-Firmware and www.
+//
+// Each repository's .github/renovate.json5 extends this file from the default
+// branch of BMC-Firmware and says which package managers it uses. A change here
+// reaches all five.
+//
+// INSTALL THE APP WITH "Only select repositories". Four of the five are forks,
+// and with "All repositories" the hosted Renovate skips forks. It says so
+// nowhere but in its log, and `forkProcessing` in a .json5 file does not help:
+// for that one setting it reads renovate.json only.
+//
+// Check a change with:  npx --package renovate -- renovate-config-validator <file>
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  description: "Shared rules: security fixes at once, everything else weekly, a person merges",
+
+  extends: [
+    "config:recommended",
+    // `uses: owner/action@<commit> # vX.Y.Z`, the convention here: a tag that is
+    // moved cannot change what runs. An update moves the commit and the comment.
+    "helpers:pinGitHubActionDigests",
+  ],
+
+  // Commit titles here are plain sentences, without `fix(deps):`.
+  semanticCommits: "disabled",
+  labels: ["dependencies"],
+
+  // A person reads and merges every pull request. To be looked at again when
+  // the first months are behind us.
+  automerge: false,
+
+  // SECURITY: no schedule, no waiting time, a pull request of its own, and the
+  // label `security`. Two sources: GitHub's Dependabot alerts (they have to be
+  // on in the repository's settings) and the OSV database.
+  //
+  // Both reach the dependencies named in a manifest. For those that come in
+  // through another one, see `lockFileMaintenance` in each repository.
+  vulnerabilityAlerts: {
+    enabled: true,
+    labels: ["security"],
+  },
+  osvVulnerabilityAlerts: true,
+
+  // EVERYTHING ELSE: Monday morning, and only versions that have been public
+  // for a week. A hijacked release is usually found within days.
+  timezone: "Etc/UTC",
+  schedule: ["before 7am on monday"],
+  minimumReleaseAge: "7 days",
+
+  // Stay inside the range the manifest allows and move the lock file; touch the
+  // manifest only when the new version is outside the range.
+  rangeStrategy: "update-lockfile",
+
+  packageRules: [
+    {
+      description: "One weekly pull request for minor and patch updates",
+      matchUpdateTypes: ["minor", "patch", "pin", "digest", "pinDigest", "lockfileUpdate"],
+      groupName: "weekly updates",
+    },
+    {
+      description: [
+        "A major update needs reading: a pull request of its own, with the label `major`. Not",
+        "held back on the dependency dashboard, because the dashboard is an issue, and bmcd, tpi",
+        "and BMC-UI have issues switched off: an update waiting there would wait unseen.",
+      ],
+      matchUpdateTypes: ["major"],
+      addLabels: ["major"],
+    },
+    {
+      description: "0.5 to 0.6 may break as much as 1 to 2 does: not in the weekly group, but one by one",
+      matchManagers: ["cargo", "npm"],
+      matchCurrentVersion: "/^0\\./",
+      matchUpdateTypes: ["minor"],
+      groupName: null,
+      addLabels: ["major"],
+    },
+    {
+      description: "GitHub Actions, all of them together, major versions too: CI on the pull request runs them",
+      matchManagers: ["github-actions"],
+      groupName: "GitHub Actions",
+    },
+    {
+      description: [
+        "The Rust toolchain is not moved by a bot. It has to be the version of Buildroot's",
+        "rust-bin package in the firmware: CI has to lint and test with what builds the board's",
+        "binary, and the sums in bmcd.hash and tpi.hash depend on it. It moves by hand, in",
+        "BMC-Firmware, bmcd and tpi together.",
+      ],
+      matchDatasources: ["rust-version"],
+      enabled: false,
+    },
+    {
+      description: "Where a job names its runner image (`ubuntu-24.04`) it has a reason, written beside it. It moves by hand",
+      matchDatasources: ["github-runners"],
+      enabled: false,
+    },
+    {
+      description: "The same: the branch of this action IS the toolchain version",
+      matchPackageNames: ["dtolnay/rust-toolchain"],
+      enabled: false,
+    },
+  ],
+}
