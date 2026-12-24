@@ -55,6 +55,7 @@ jobs:
           dash tests/mdev-tpi-msd-symlink.sh
           dash tests/kexec-reboot.sh
           dash tests/build-gate.sh
+          dash tests/rtc-boot.sh
 
       - name: contract tests (busybox ash, as on the board)
         run: |
@@ -67,6 +68,7 @@ jobs:
           busybox ash tests/mdev-tpi-msd-symlink.sh
           busybox ash tests/kexec-reboot.sh
           busybox ash tests/build-gate.sh
+          busybox ash tests/rtc-boot.sh
 
       # The gate is only as good as its ability to say no. If a mutation that
       # removes a rejection still passes the suite, the suite is decorative.
@@ -296,6 +298,30 @@ jobs:
           done
           cp /tmp/osunstage.orig "$osunstage"
 
+          # The battery-backed clock at boot. Each mutation believes a time the
+          # chip cannot be trusted with, or skips the write-back.
+          rtc=tp2bmc/board/tp2bmc/overlay/etc/init.d/S01rtc
+          cp "$rtc" /tmp/rtc.orig
+          trap 'cp /tmp/gate.orig "$gate"; cp /tmp/updater.orig "$updater"; cp /tmp/stager.orig "$stager"; cp /tmp/osupdate.orig "$osupdate"; cp /tmp/kexec.orig "$kexec"; cp /tmp/osunstage.orig "$osunstage"; cp /tmp/rtc.orig "$rtc"' EXIT
+          for m in 's|\[ "$now" -ge "$OLDEST" \] && ||' \
+                   's| && \[ "$now" -le "$NEWEST" \]||' \
+                   's|\*pcf8563\*|*|' \
+                   's|\[ "$node" != rtc0 \] && ||' \
+                   's|^\t\t\t\t"$CHRONYC_BIN" tracking.*$|\t\t\t\ttrue|'; do
+            cp /tmp/rtc.orig "$rtc"
+            sed -i "$m" "$rtc"
+            if cmp -s /tmp/rtc.orig "$rtc"; then
+              echo "MUTATION DID NOT APPLY: $m"
+              fails=$((fails + 1))
+            elif dash tests/rtc-boot.sh >/dev/null 2>&1; then
+              echo "NOT CAUGHT: S01rtc mutation $m"
+              fails=$((fails + 1))
+            else
+              echo "caught: S01rtc mutation $m"
+            fi
+          done
+          cp /tmp/rtc.orig "$rtc"
+
           [ "$fails" -eq 0 ]
 
       # The build gate (scripts/build-gate.sh, which build.yml's `gate` job
@@ -376,9 +402,11 @@ jobs:
             tests/osunstage.sh \
             tests/mdev-tpi-msd-symlink.sh \
             tests/kexec-reboot.sh \
+            tests/rtc-boot.sh \
             tp2bmc/package/bmcd/generate_self_signedx509.sh \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00sysrq \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00debugfs \
+            tp2bmc/board/tp2bmc/overlay/etc/init.d/S01rtc \
             tp2bmc/board/tp2bmc/overlay/usr/sbin/mdnsd-guard \
             tp2bmc/board/tp2bmc/overlay/etc/default/mdnsd \
             tp2bmc/board/tp2bmc/overlay/sbin/preinit \
