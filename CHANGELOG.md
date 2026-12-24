@@ -33,6 +33,11 @@ Ayuei ([@Ayuei](https://github.com/Ayuei)), for the CM5 measurements. Thank
 you, "Tea, Earl Grey, Hot" from the Turing Pi Discord, for the question about
 the case fan.
 
+Tested on a v2.5.1 board, updated from v2.61.0: the image passed every check of
+the promotion gate, and all four nodes kept running. With a scrape every minute,
+the old firmware read the flash each time; the new one did not read it once in
+102 seconds. Not tested on a v2.4 board.
+
 ### Before you update
 
 - **`tpi` 3.0.0 can break a script, on the board too.** A command the board
@@ -107,9 +112,9 @@ the case fan.
   demand. The mode is now off for MX35LF2GE4AD, and for MX35UF2GE4AC, the
   only other Macronix chip with the same size, page and OOB that had it on.
   The kernel still clears the mode at
-  boot, because these chips keep it across a reset. Large flash reads are
-  slower on a board with one of these chips; by how much has not been
-  measured. The 128 MiB chip of a v2.4 board never used the mode. If you see
+  boot, because these chips keep it across a reset. **Large flash reads are
+  about four times slower** on a board with one of these chips: reading the whole
+  47 MB firmware volume took 6.8 s, from 1.75 s. The boot took 0.3 s longer. The 128 MiB chip of a v2.4 board never used the mode. If you see
   the error on this release, please say so in
   [#244](https://github.com/excavador-turing/BMC-Firmware/issues/244). Thank
   you, [@nason](https://github.com/nason), for the report and the
