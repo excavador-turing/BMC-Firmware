@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.66.0] — 2026-12-24
+
 **A smaller kernel, without the parts this board never used.** The update file is
 31.3 MB, 1.9 MB less than v2.65.0. The work is Daniel Steinhauf's
 ([@danste22](https://github.com/danste22)); thank you.
