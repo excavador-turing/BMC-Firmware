@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.64.0] — 2026-12-24
+
 **Logins that stay open under attack, and less code.** Somebody who guesses
 passwords can no longer sign you out or keep a new device out, a settings backup
 finds SSH keys behind more links, and the libraries with security notices are up
