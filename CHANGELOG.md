@@ -13,6 +13,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Restarting bmcd over SSH no longer ties it to that session.** `S94bmcd`
+  gives the daemon the console, as at boot, instead of the caller's pipes. Before,
+  the SSH command did not return, and after it was ended a firmware update could
+  fail to stage with exit 141. By adberger
+  ([@adberger](https://github.com/adberger),
+  [#249](https://github.com/excavador-turing/BMC-Firmware/pull/249)).
+
 ## [v2.64.0] — 2026-12-24
 
 **Logins that stay open under attack, and less code.** Somebody who guesses
