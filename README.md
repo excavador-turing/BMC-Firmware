@@ -53,8 +53,10 @@ the board after the flash, not inferred from a build.
   earlier still needs power cut, which hard-cuts the compute modules.
 - The login page is served with an **RSA self-signed certificate** minted at
   boot, so every browser calls it insecure.
-- **Flashing a module over USB is built but not exercised on hardware.** The
-  `rockusb` module loads; the operation is untested on this kernel.
+- **Flashing an RK1 over USB with the built-in `rockusb` driver has not been
+  watched to the end.** On a test build the driver made the RK1's disk and
+  9.3 MiB were written to it; nobody watched the module boot from that image.
+  Flashing a CM4 over USB is untested.
 
 ## Plan
 
@@ -80,9 +82,10 @@ hive.6 and moved up to "Running now" with its evidence.*
 | **Repoint the UI's update check** at this fork's releases | It reads a mirror that stops at v2.0.5, so followed literally it would downgrade the board. `tpi-selfupdate` covers the command line; the web interface still points at the mirror |
 | **Hardware-less contract tests** against the stubbed HAL, and reproducible builds | CI builds an image and never exercises the API |
 
-One thing is built but **not exercised on hardware**: flashing a module over
-USB — the `rockusb` module loads, but the operation is untested on this
-kernel. Switch port state is no longer in that category: the Network tab
+One thing is **not fully exercised on hardware**: flashing a module over USB.
+The `rockusb` driver is built into the kernel, and an RK1 took an image through
+it, but the module was not watched as it booted, and a CM4 is untested. Switch
+port state is no longer in that category: the Network tab
 reads real per-port link state, and showed `ge1` down.
 
 ### A trap when a package's file set shrinks

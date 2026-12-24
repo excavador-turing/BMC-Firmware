@@ -13,15 +13,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Before you update
+
+- **The BMC can no longer mount network shares, use swap, or load a kernel
+  module.** NFS and CIFS (SMB), swap, IPv6 tunnels (SIT included), host USB
+  keyboards and mice, and kernel modules are not in this kernel. IPv6 itself
+  and the serial console stay. If a script of yours on the board mounts a
+  share or runs `modprobe`, it will stop working.
+
 ### Changed
 
-- **`post_build_nomodprobe.sh` fails the build if `S10mdev` is left wrong.**
-  After the coldplug range is deleted, the script still has to start mdev
-  and must not still run `modprobe`.
+- **The kernel is smaller.** It is compressed with xz instead of gzip, and the
+  parts listed above are gone, with the kernel crypto API for programs
+  (`AF_ALG`) and System V IPC, which nothing in the image uses. Written by
+  Daniel Steinhauf ([@danste22](https://github.com/danste22),
+  [#169](https://github.com/excavador-turing/BMC-Firmware/pull/169)).
+
+- **`rockusb`, the driver that writes an RK1's eMMC over USB, is built into the
+  kernel.** It was the only module, so the kernel no longer loads modules at
+  all, and `/lib/modules`, `/etc/modules` and `S92modules` are gone. The driver
+  is the same code. `post_build_nomodprobe.sh` takes `modprobe` out of
+  `S10mdev` and fails the build if that script is left wrong. Written by
+  Daniel Steinhauf
+  ([#170](https://github.com/excavador-turing/BMC-Firmware/pull/170)).
 
 - **The kexec reboot hook no longer requires the inittab `swapoff` line.**
   `post_build_swap.sh` deletes that line, and the next build used to stop.
   The exec step now sits just before `umount -a -r`.
+
+- **The shipped network file no longer runs `/etc/network/nfs_check`.** It only
+  mattered to a board whose root is on NFS. The script itself stays in the
+  image, because a network file saved by an earlier version, or by bmcd, still
+  calls it.
 
 ## [v2.63.0] — 2026-12-24
 
