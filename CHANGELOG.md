@@ -44,6 +44,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   software: `ip link set dev br0 type bridge group_fwd_mask 0x4000`, and stop
   lldpd (`/etc/init.d/S60lldpd stop`) so the board does not also answer.
 
+  The code that reads frames from the network does not run as root: lldpd is
+  built with privilege separation, which Buildroot leaves out, and that part of
+  it runs as `nobody` in a chroot (`tp2bmc/external.mk`).
+
   Confirmed on six boards, four v2.4 and two v2.5.1, with an image built
   from v2.62.1 plus this change. Each board lists the upstream switch and its
   port as the neighbour on `ge0`, and a UniFi controller shows the boards in

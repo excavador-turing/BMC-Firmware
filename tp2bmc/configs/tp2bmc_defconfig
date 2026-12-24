@@ -160,9 +160,9 @@ BR2_PACKAGE_LIBUBOOTENV=y
 # its topology: lldpd announces the board on every switch port and lists the
 # neighbour on each. Only LLDP itself, with the 802.1 (VLAN) and 802.3 (link)
 # extensions. The vendor protocols, LLDP-MED and custom TLVs are parsers of
-# frames from the network that nothing here needs, in a daemon that Buildroot
-# builds without privilege separation. Each is default-y, so each is set not
-# set. Configuration: overlay/etc/lldpd.d/tp2bmc.conf.
+# frames from the network that nothing here needs. Each is default-y, so each is
+# set not set. Privilege separation is switched on in external.mk.
+# Configuration: overlay/etc/lldpd.d/tp2bmc.conf.
 BR2_PACKAGE_LLDPD=y
 # BR2_PACKAGE_LLDPD_CDP is not set
 # BR2_PACKAGE_LLDPD_FDP is not set
