@@ -42,6 +42,42 @@ flash a complete image to a module with it.**
   it will stop working. Mounting an NFS or CIFS (SMB) share did not work
   before either.
 
+### Added
+
+- **The board speaks LLDP on every switch port.** LLDP (IEEE 802.1AB) is the
+  protocol with which a device describes itself to whatever is at the other
+  end of one cable. A managed switch upstream reads it to learn what is on
+  each of its ports, and a controller that draws a topology (UniFi, for one)
+  draws from it. The image now carries `lldpd` 1.0.22, started at boot by
+  `S60lldpd`. On `ge0`, `ge1` and `node1` to `node4` it announces the board's
+  hostname, its management address and that it is a bridge, and it lists the
+  neighbour on each port: `lldpcli show neighbors`.
+
+  Two settings in `/etc/lldpd.d/tp2bmc.conf` are for this board. lldpd uses
+  only the six switch ports, not `dsa`, the conduit between the SoC and the
+  switch chip. And the port ID is the interface name (`ge0`), not the MAC
+  address: the six ports share one MAC address, so by MAC every port would
+  carry the same ID. Only LLDP is built in, with the 802.1 and 802.3
+  extensions. CDP, FDP, EDP, SONMP, LLDP-MED and custom TLVs are left out.
+
+  **The switch chip no longer passes LLDP frames from port to port**
+  (`net-dsa/0019`). The chip treated a frame to the LLDP address
+  `01:80:c2:00:00:0e` as any other multicast frame and flooded it. The switch
+  upstream of `ge0` thus saw each node that runs an LLDP daemon as its own
+  direct neighbour and never saw the board, and a node saw the upstream
+  switch as its neighbour. The driver now traps these frames to the CPU, as
+  it does BPDUs and LACP frames. Each frame arrives on the port it came in
+  on and stops there, which is what 802.1AB asks of a bridge. **A node that
+  runs an LLDP daemon now has the board as its neighbour, not the upstream
+  switch.** To get the old pass-through back, have `br0` forward LLDP in
+  software: `ip link set dev br0 type bridge group_fwd_mask 0x4000`, and stop
+  lldpd (`/etc/init.d/S60lldpd stop`) so the board does not also answer.
+
+  Confirmed on six boards, four v2.4 and two v2.5.1, with an image built
+  from v2.62.1 plus this change. Each board lists the upstream switch and its
+  port as the neighbour on `ge0`, and a UniFi controller shows the boards in
+  its console.
+
 ### Changed
 
 - **The kernel is smaller.** It is compressed with xz instead of gzip, and the
