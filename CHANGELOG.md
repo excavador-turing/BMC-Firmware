@@ -13,6 +13,60 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.63.0] — 2026-12-24
+
+**Fixes, most of them from the community.** The metrics page no longer reads
+the flash on every scrape, the clock is right from boot on a v2.5 board, logins
+are harder to guess, and a staged update can be cancelled in one case where it
+could not.
+
+Pins **bmcd 2.53.0** (v2.62.1 had 2.52.1), **tpi 3.0.0** (2.1.0) and **BMC-UI
+4.10.1** (4.10.0). Linux 6.18.67, with one change to its SPI NAND driver, and
+Buildroot 2025.02.20 are unchanged.
+
+Thank you, Daniel Steinhauf ([@danste22](https://github.com/danste22)), who
+reported and fixed most of what is in this release, in all four repositories.
+Thank you, Mike Nason ([@nason](https://github.com/nason)), for the
+measurements in
+[#244](https://github.com/excavador-turing/BMC-Firmware/issues/244). Thank you,
+Ayuei ([@Ayuei](https://github.com/Ayuei)), for the CM5 measurements. Thank
+you, "Tea, Earl Grey, Hot" from the Turing Pi Discord, for the question about
+the case fan.
+
+### Before you update
+
+- **`tpi` 3.0.0 can break a script, on the board too.** A command the board
+  refuses now exits 1, where it used to exit 0. From a computer, `-a v1` with a
+  login needs `--allow-cleartext-auth`, and `--insecure` no longer uses the
+  saved login. The
+  [tpi notes](https://github.com/excavador-turing/tpi/blob/hive/CHANGELOG.md)
+  have the full list.
+- **API flags read their value.** `force=0` and `allow_downgrade=0` now mean no.
+  They used to mean yes. A value the board does not know is refused.
+- **Changing the password signs out every open session**, the browser you did
+  it from included.
+- **A node stays off for five seconds on a reset and around a flash**, so that
+  a CM5 starts again.
+- **A settings backup still needs care.** It now leaves out the usual SSH
+  private keys and shell history, but it cannot recognise every key. Keep a
+  backup as private as the board itself.
+
+### Changed
+
+- **bmcd 2.53.0**
+  ([notes](https://github.com/excavador-turing/bmcd/blob/hive/CHANGELOG.md)):
+  a scrape of `/metrics` no longer runs `fw_printenv`, wrong passwords share
+  one limit across addresses, a new password cannot carry a second line into
+  `chpasswd`, settings files survive a power cut while they are written, and an
+  upload longer than it declared is refused.
+- **tpi 3.0.0**: `--password-file` and `--password-stdin`, refusals that exit
+  non-zero, and control characters from a server no longer reach the terminal.
+- **BMC-UI 4.10.1**
+  ([notes](https://github.com/excavador-turing/BMC-UI/blob/hive/CHANGELOG.md)):
+  changing the factory password opens the board's pages at once, a clock offset
+  of microseconds is shown as such, and the Cooling page says so when the board
+  has no fan it can control.
+
 ### Fixed
 
 - **An update staged after a promotion can be cancelled without a reboot.**

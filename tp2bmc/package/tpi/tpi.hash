@@ -74,3 +74,11 @@ sha256  a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9  LICENS
 # Measured 2026-11-25: the PR build in CI's own container (run 45523818013),
 # against a placeholder line, reported got 46c4eb8b; this is that value.
 sha256  46c4eb8bfcfc2ce7d2f6b3d15729c2a442e6af283d0531e4c7a465d97c9cb0a1  tpi-e8f31fa80db4fe9424f179dc52f4d860baff8ea7-cargo2.tar.gz
+# v2.1.0 -> v3.0.0 (62522869, tag v3.0.0). A refused command exits non-zero,
+# --password-file and --password-stdin, no password over plain HTTP unless
+# asked for, no token cache with --insecure (tpi#38 to #44 and #46, by
+# @danste22).
+#
+# Measured 2026-12-24 in CI's own container (tc-718cfd85b5f7cea6, rustc
+# 1.98.1), with a copy of scripts/bmcd-hash.sh that names tpi.
+sha256  ddf9ef7c26d18eabbf779fb0fd8264d36c37301eb07eee768fa869d191e0457f  tpi-62522869971fdc34dbc243cf8a4d00cb722f41a0-cargo2.tar.gz
