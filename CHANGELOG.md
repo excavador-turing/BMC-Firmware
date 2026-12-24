@@ -22,6 +22,14 @@ three times exists once.
 Pins **bmcd 2.54.0** (v2.63.0 had 2.53.0), **tpi 3.1.0** (3.0.0) and **BMC-UI
 4.11.0** (4.10.1). Linux 6.18.67 and Buildroot 2025.02.20 are unchanged.
 
+Tested on two v2.5.1 boards, updated from v2.63.0: the image passed every check
+of the promotion gate, and all eight nodes kept running. On one of them, a switch
+and an address change that nobody confirmed went back by themselves, a confirm
+window of 5 seconds was refused, the fifth wrong password blocked its address for
+a minute, and of twelve wrong logins sent at once, two were told to try again in
+a second. That an open session keeps working during a block is covered by bmcd's
+own tests and was not tried on a board. Not tested on a v2.4 board.
+
 Thank you, Daniel Steinhauf ([@danste22](https://github.com/danste22)), for the
 whole clean-up: twelve pull requests in bmcd, tpi and BMC-UI.
 
