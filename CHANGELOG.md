@@ -13,6 +13,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Before you update
+
+- **The BMC can no longer use swap, load a kernel module, open an IPv6 tunnel
+  (SIT included), or use a USB keyboard or mouse.** IPv6 itself and the serial
+  console stay. If a script of yours on the board runs `swapon` or `modprobe`,
+  it will stop working. Mounting an NFS or CIFS (SMB) share did not work
+  before either.
+
+### Changed
+
+- **The kernel is smaller.** It is compressed with xz instead of gzip, and the
+  parts listed above are gone, with the kernel crypto API for programs
+  (`AF_ALG`) and System V IPC, which nothing in the image needs. Written by
+  Daniel Steinhauf ([@danste22](https://github.com/danste22),
+  [#169](https://github.com/excavador-turing/BMC-Firmware/pull/169)).
+
+- **`rockusb`, the driver that writes an RK1's eMMC over USB, is built into the
+  kernel.** It was the only module, so the kernel no longer loads modules at
+  all, and `/lib/modules`, `/etc/modules` and `S92modules` are gone. The driver
+  is the same code. `post_build_nomodprobe.sh` takes `modprobe` out of
+  `S10mdev` and fails the build if that script is left wrong. Written by
+  Daniel Steinhauf
+  ([#170](https://github.com/excavador-turing/BMC-Firmware/pull/170)).
+
+- **The kexec reboot hook no longer requires the inittab `swapoff` line.**
+  `post_build_swap.sh` deletes that line, and the next build used to stop.
+  The exec step now sits just before `umount -a -r`.
+
+- **The shipped network file no longer runs `/etc/network/nfs_check`.** It only
+  mattered to a board whose root is on NFS. The script itself stays in the
+  image, because a network file saved by an earlier version still calls it.
+
 ### Fixed
 
 - **`osupdate` refuses an argument that is not an image.** `osupdate --help`, a
@@ -2222,7 +2254,6 @@ Pins BMC-UI 3.28.0. bmcd stays at 2.36.3 and tpi is unchanged.
 
   Redraw is unchanged and still clears first. It answers a different question.
 
-
 ## [v2.30.0] — 2026-09-12
 
 Pins bmcd 2.36.3. BMC-UI stays at 3.27.0 and tpi is unchanged.
@@ -2271,7 +2302,6 @@ Pins bmcd 2.36.3. BMC-UI stays at 3.27.0 and tpi is unchanged.
   and `Flashing`. Measured on hive-6 on 2026-09-12: twenty minutes spent on a
   module that looked dead, with the answer sitting unexported in the daemon's
   own database.
-
 
 ## [v2.29.0] — 2026-09-12
 
@@ -2509,7 +2539,6 @@ TLS, made usable rather than merely present.
   reporting, a panel that did not carry the instance label was drawing both
   as one line.
 
-
 ## [v2.20.0] — 2026-09-10
 
 ### Added
@@ -2601,8 +2630,6 @@ TLS, made usable rather than merely present.
 > **The `tpi` change below is inert.** It describes behaviour v1.5.0 did not
 > have; v2.18.0 carries the version that does. Kept as written, because a
 > release note that quietly becomes true later teaches nobody anything.
-
-
 
 ### Changed
 
@@ -2801,7 +2828,6 @@ TLS, made usable rather than merely present.
   watchdog, where the failure mode is losing the machine entirely, a threshold
   check that does nothing on a healthy system is cheap insurance — and if it
   ever fires, the log line is the field evidence that something still reloads.
-
 
 ## [v2.12.0] — 2026-09-09
 

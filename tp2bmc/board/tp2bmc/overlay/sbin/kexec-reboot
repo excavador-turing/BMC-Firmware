@@ -19,7 +19,7 @@
 # How. Two entries in /etc/inittab, runlevel 6 only (post_build.sh adds them):
 #
 #   kxl:6:wait:/sbin/kexec-reboot load   after rcK, filesystems still mounted
-#   kxe:6:wait:/sbin/kexec-reboot exec   after swapoff, before umount -a -r
+#   kxe:6:wait:/sbin/kexec-reboot exec   before umount -a -r
 #
 # `load` builds kernel and device tree in /run/kexec-load and loads them with
 # kexec -l; `exec` starts them with kexec -e. Runlevel 0 (poweroff, halt) has
@@ -892,7 +892,7 @@ load() {
 #
 # exec
 #
-# Runlevel 6, after swapoff and before `umount -a -r` (shd2), so every
+# Runlevel 6, before `umount -a -r` (shd2), so every
 # filesystem is still mounted read-write and the log works as in load. The
 # first line, "exec: start", proves the step ran. With nothing to start it
 # returns, and the inittab goes on with umount -a -r and /sbin/reboot.
