@@ -13,11 +13,59 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+**Logins that stay open under attack, and less code.** Somebody who guesses
+passwords can no longer sign you out or keep a new device out, a settings backup
+finds SSH keys behind more links, and the libraries with security notices are up
+to date. The rest is a clean-up of all three programs: code that existed two or
+three times exists once.
+
+Pins **bmcd 2.54.0** (v2.63.0 had 2.53.0), **tpi 3.1.0** (3.0.0) and **BMC-UI
+4.11.0** (4.10.1). Linux 6.18.67 and Buildroot 2025.02.20 are unchanged.
+
+Thank you, Daniel Steinhauf ([@danste22](https://github.com/danste22)), for the
+whole clean-up: twelve pull requests in bmcd, tpi and BMC-UI.
+
+### Before you update
+
+- **A login from a new device can take up to a minute** while somebody is
+  guessing passwords from many addresses. It waits its turn; it used to be
+  refused. The web interface waits long enough. A script should follow
+  `Retry-After` on a 429. An address that logged in within a day does not wait.
+- **More than eight password checks at the same time from one address** get a
+  429 for the rest. Use a session token in a script that sends many requests; a
+  token has no such limit.
+- **The fleet view opens a board on Dashboard**, the first page of the sidebar,
+  and no longer on Power Control.
+- **A confirm window for the switch outside the allowed range is refused** and
+  not pulled into the range.
+
 ### Components
 
 - **bmcd 2.54.0**, from 2.53.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.54.0/CHANGELOG.md)).
 - **tpi 3.1.0**, from 3.0.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.1.0/CHANGELOG.md)).
 - **BMC-UI 4.11.0**, from 4.10.1 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.11.0/CHANGELOG.md)).
+
+### Changed
+
+- **bmcd 2.54.0**
+  ([notes](https://github.com/excavador-turing/bmcd/blob/v2.54.0/CHANGELOG.md)):
+  people behind one address no longer sign each other out, one password hash
+  runs at a time, a login under way ends when the password changes, and a login
+  forgives only the misses of its own account.
+- **tpi 3.1.0**: `TPI_OUTPUT_JSON=1` works. Only `true` and `false` were
+  accepted before.
+- **BMC-UI 4.11.0**
+  ([notes](https://github.com/excavador-turing/BMC-UI/blob/v4.11.0/CHANGELOG.md)):
+  signing in waits as long as the board may make it wait, the Temperature card
+  no longer speaks of a fan the board does not have, and the switch and the
+  address show a refusal in the same way.
+
+### Security
+
+- **A settings backup finds SSH keys behind more links**, and leaves out the
+  file such a link points at. Keep a backup as private as the board itself.
+- **actix-files 0.7.10 and axios 1.22.0**, the two libraries with security
+  notices. No way to use either notice on a board is known.
 
 ## [v2.63.0] — 2026-12-24
 
