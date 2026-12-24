@@ -43,8 +43,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The shipped network file no longer runs `/etc/network/nfs_check`.** It only
   mattered to a board whose root is on NFS. The script itself stays in the
-  image, because a network file saved by an earlier version, or by bmcd, still
-  calls it.
+  image, because a network file saved by an earlier version still calls it.
+
+### Fixed
+
+- **`osupdate` refuses an argument that is not an image.** `osupdate --help`, a
+  wrong path or an empty file used to stage an empty update for the next boot.
+- **An update can be staged again after it was cancelled.** In the boot right
+  after an update, a second staging failed with "File exists" until the BMC was
+  rebooted.
 
 ## [v2.65.0] — 2026-12-24
 
@@ -77,7 +84,7 @@ testing them and for the fix to the restart over SSH.
   U-Boot.** The nodes that were on are then switched on again. An update from
   v2.61.0 or older goes that way, and so does any restart that falls back to
   U-Boot. Shut the nodes down cleanly before you update, until you have seen one
-  update keep them running ([Reboots](README.md#reboots)).
+  update keep them running ([Reboots](https://github.com/excavador-turing/BMC-Firmware/blob/hive/README.md#reboots)).
 
 ### Fixed
 
