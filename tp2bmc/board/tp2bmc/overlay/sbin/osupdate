@@ -89,9 +89,14 @@ EX_BUSY=75
 #
 # ubi_cleanup
 #
-# Remove all UBI volumes with names matching $RMVOL_REGEX, *except* for those
-# which have an attached ubiblock device, which are instead renamed to
-# $OLDVOL_NAME
+# Remove all UBI volumes with names matching $RMVOL_REGEX, *except* for the
+# mounted one, which is instead renamed to $OLDVOL_NAME.
+#
+# The mounted one is the volume whose ubiblock device cannot be removed. Having
+# a ubiblock is not enough: a volume named in ubi.block= gets one from the
+# kernel as soon as it is created, and after an update that name is rootfs_new,
+# until the next reboot. So a staged volume has one too, and staging again
+# (after osunstage, say) used to stop at "File exists".
 #
 ubi_cleanup() {
 	blockname=
@@ -101,7 +106,8 @@ ubi_cleanup() {
 			ubichar=$(basename "$entry")
 			ubiblock=ubiblock${ubichar#ubi}
 			ubiname=$(cat "$entry/name")
-			if [ -e "$BLOCK_SYS/$ubiblock" ]; then
+			if [ -e "$BLOCK_SYS/$ubiblock" ] \
+				&& ! ubiblock --remove "/dev/$ubichar" 2>/dev/null; then
 				blockname=$ubiname
 			else
 				ubirmvol "$UBIDEV" -N "$ubiname"
@@ -257,6 +263,15 @@ perform_update() {
 }
 
 if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+	echo "usage: osupdate IMAGE [NOTE]" >&2
+	exit 2
+fi
+
+# Before the lock, the volumes and nextboot are touched. `osupdate --help` used
+# to stage an empty image: ubiupdatevol took the word as its own option, printed
+# its help and exited 0.
+if [ ! -f "$1" ] || [ ! -s "$1" ]; then
+	echo "osupdate: $1 is not a file with an image in it" >&2
 	echo "usage: osupdate IMAGE [NOTE]" >&2
 	exit 2
 fi

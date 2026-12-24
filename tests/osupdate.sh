@@ -43,6 +43,7 @@ fake_ubi() {
 	printf 'rootfs\n' > "$ubi/ubi0/ubi0_1/name"
 	printf 'rootfs_prev\n' > "$ubi/ubi0/ubi0_2/name"
 	printf 'rootfs_new\n' > "$ubi/ubi0/ubi0_3/name"
+	echo ubi0_1 > "$work/mounted"
 }
 
 # Every tool records itself. `fw_setenv nextboot VALUE` also records which
@@ -54,6 +55,15 @@ for tool in ubirmvol ubimkvol ubirename; do
 echo "$tool \$*" >> "$trace"
 STUB
 done
+# The kernel refuses to remove the ubiblock of a mounted volume, and only that.
+cat > "$bin/ubiblock" <<STUB
+#!/bin/sh
+echo "ubiblock \$*" >> "$trace"
+[ "\$2" != "/dev/\$(cat "$work/mounted")" ] || {
+	echo "ubiblock: error!: cannot remove: Device or resource busy" >&2
+	exit 1
+}
+STUB
 cat > "$bin/ubiupdatevol" <<'STUB'
 #!/bin/sh
 echo "ubiupdatevol $*" >> "$STUB_TRACE"
@@ -259,6 +269,31 @@ echo "12. no argument is a usage error, and touches nothing"
 reset
 status=$(run)
 [ "$status" -eq 2 ] && [ ! -s "$trace" ] && ok "exit 2, nothing ran" || bad "status $status"
+
+echo "13. an argument that is not an image is refused, and touches nothing"
+: > "$work/empty"
+for arg in --help "$work/does-not-exist" "$work/empty" "$work"; do
+	reset
+	status=$(run "$arg")
+	[ "$status" -eq 2 ] && [ ! -s "$trace" ] && ok "$(basename -- "$arg"): exit 2, nothing ran" || bad "$arg: status $status, $(cat "$trace")"
+done
+
+echo "14. the staged volume has a ubiblock too (staging twice in the boot after an update)"
+# Both ways round: the running volume before the staged one, and after it.
+for mounted in ubi0_1 ubi0_3; do
+	reset
+	other=ubi0_3
+	[ "$mounted" = ubi0_1 ] || other=ubi0_1
+	printf 'rootfs\n' > "$ubi/ubi0/$mounted/name"
+	printf 'rootfs_new\n' > "$ubi/ubi0/$other/name"
+	echo "$mounted" > "$work/mounted"
+	mkdir -p "$blk/ubiblock0_1" "$blk/ubiblock0_3"
+	status=$(run "$work/image" "$work/note-in")
+	{ [ "$status" -eq 0 ] && armed && grep -q '^ubirmvol /dev/ubi0 -N rootfs_new' "$trace"; } \
+		&& ok "$mounted is mounted: the staged volume was removed" || bad "status $status: $(tr '\n' ';' < "$trace")"
+	grep -q '^ubirename\|ubirmvol /dev/ubi0 -N rootfs$' "$trace" \
+		&& bad "the running volume was touched: $(tr '\n' ';' < "$trace")" || ok "and the running one was not touched"
+done
 
 echo
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
