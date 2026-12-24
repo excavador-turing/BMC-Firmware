@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.65.0] — 2026-12-24
+
 **A CM5 can be flashed, and a v2.4 board keeps its nodes running when the BMC
 restarts.** Both come from the community and were tested on v2.4 boards there.
 Restarting the daemon over SSH returns again, and the checksum file next to each
