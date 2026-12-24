@@ -37,8 +37,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   already the defaults. They are now named in the defconfig, so a later
   default cannot drop them. An init script also reads whichever `rtcN` is the
   PCF8563, and when that is not `rtc0` it writes the disciplined time back to
-  that chip once chrony is synchronised. It does not hardcode `rtc1`. A v2.4
-  board has no PCF8563 and the script does nothing. The time card is unchanged.
+  that chip, in UTC, once chrony is synchronised. It does not hardcode `rtc1`.
+  The script ignores a time before 2022 (a dead battery) or past January 2038,
+  the limit the kernel applies too. A v2.4 board has no PCF8563 and the script
+  does nothing. The time card is unchanged. Thank you, Daniel Steinhauf
+  ([@danste22](https://github.com/danste22)), for the report and the fix
+  ([#241](https://github.com/excavador-turing/BMC-Firmware/issues/241),
+  [#242](https://github.com/excavador-turing/BMC-Firmware/pull/242)).
+
+- **The kernel no longer uses continuous read on the Macronix SPI NAND of a
+  v2.5 board.** On one v2.5.1 board every uncached flash read began to time out
+  (`ubi_io_read: error -110`) twice in a week, and only cutting board power
+  cleared it. **The cause is suspected, not proven**: the failing reads used
+  the chip's continuous read mode, and nobody has reproduced the fault on
+  demand. The mode is now off for MX35LF2GE4AD, and for MX35UF2GE4AC, the
+  only other Macronix chip with the same size, page and OOB that had it on.
+  The kernel still clears the mode at
+  boot, because these chips keep it across a reset. Large flash reads are
+  slower on a board with one of these chips; by how much has not been
+  measured. The 128 MiB chip of a v2.4 board never used the mode. If you see
+  the error on this release, please say so in
+  [#244](https://github.com/excavador-turing/BMC-Firmware/issues/244). Thank
+  you, [@nason](https://github.com/nason), for the report and the
+  measurements that point at it.
 
 ## [v2.62.1] — 2026-12-18
 
