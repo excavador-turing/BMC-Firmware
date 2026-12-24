@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The kexec reboot hook no longer requires the inittab `swapoff` line.**
+  `post_build_swap.sh` deletes that line, and the next build used to stop.
+  The exec step now sits just before `umount -a -r`.
+
 ## [v2.63.0] — 2026-12-24
 
 **Fixes, most of them from the community.** The metrics page no longer reads
