@@ -155,9 +155,11 @@ if "${cmd[@]}"; then
             echo "Copying OTA image"
             cp -v "${build_root}/output/images/rootfs.erofs" "${dist}/${OTA_FILENAME}"
             
-            # The image is a binary image therefor use sha256sum binary mode
+            # The image is a binary image therefor use sha256sum binary mode.
+            # Run in dist, so the file names the image and not a path on the
+            # build machine: `sha256sum -c` must work next to a download.
             echo "Generating SHA256 for: ${OTA_FILENAME}.sha256"
-            sha256sum -b "${dist}/${OTA_FILENAME}" > "${dist}/${OTA_FILENAME}.sha256"
+            (cd "${dist}" && sha256sum -b "${OTA_FILENAME}" > "${OTA_FILENAME}.sha256")
         else
             echo "Error: OTA image not found"
         fi
@@ -168,9 +170,11 @@ if "${cmd[@]}"; then
             echo "Copying SDCard image"
             cp -v "${build_root}/output/images/tp2-bmc-firmware-sdcard.img" "${dist}/${SDCARD_FILENAME}"
 
-            # The image is a binary image therefor use sha256sum binary mode
+            # The image is a binary image therefor use sha256sum binary mode.
+            # Run in dist, so the file names the image and not a path on the
+            # build machine: `sha256sum -c` must work next to a download.
             echo "Generating SHA256 for: ${SDCARD_FILENAME}"
-            sha256sum -b "${dist}/${SDCARD_FILENAME}" > "${dist}/${SDCARD_FILENAME}.sha256"
+            (cd "${dist}" && sha256sum -b "${SDCARD_FILENAME}" > "${SDCARD_FILENAME}.sha256")
         else
             echo "Error: SDCard image not found"
         fi
