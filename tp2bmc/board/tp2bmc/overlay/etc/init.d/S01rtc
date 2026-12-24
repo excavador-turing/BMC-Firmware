@@ -1,0 +1,64 @@
+#!/bin/sh
+#
+# Read the battery-backed PCF8563 into the kernel clock.
+#
+# The Linux device tree aliases that chip to rtc0 and the SoC clock to rtc1.
+# U-Boot's device tree does the opposite, and a board that booted the wrong
+# tree would otherwise sit at 1970 until chrony heard from the network. This
+# matches the chip by name, so it never hardcodes rtc1. A v2.4 board has no
+# PCF8563 and there is nothing to do.
+#
+# The kernel also reads rtc0 at boot and writes the disciplined time back
+# there (HCTOSYS / SYSTOHC). When this chip is rtc0, that is the same clock.
+# When it is not, hwclock writes the disciplined time back to the chip once
+# chrony has an answer.
+
+battery() {
+	for rtc in /sys/class/rtc/rtc*; do
+		[ -r "$rtc/name" ] || continue
+		name=$(cat "$rtc/name" 2>/dev/null || true)
+		case "$name" in
+		*pcf8563*|*PCF8563*)
+			basename "$rtc"
+			return 0
+			;;
+		esac
+	done
+	return 1
+}
+
+case "$1" in
+start|"")
+	node=$(battery) || exit 0
+	date_s=$(cat "/sys/class/rtc/$node/date" 2>/dev/null || true)
+	time_s=$(cat "/sys/class/rtc/$node/time" 2>/dev/null || true)
+	[ -n "$date_s" ] && [ -n "$time_s" ] || exit 0
+	year=${date_s%%-*}
+	# A chip that lost its battery reads a year from before this board.
+	# Leave the kernel clock alone; chrony sets it, and the write-back below
+	# stores that.
+	if [ "$year" -ge 2022 ] 2>/dev/null; then
+		date -u -s "$date_s $time_s" >/dev/null 2>&1 || true
+	fi
+	if [ "$node" != rtc0 ] && command -v hwclock >/dev/null 2>&1; then
+		(
+			i=0
+			while [ "$i" -lt 30 ]; do
+				i=$((i + 1))
+				sleep 10
+				chronyc tracking 2>/dev/null | grep -q 'Leap status.*Normal' || continue
+				hwclock --systohc --rtc "/dev/$node" && exit 0
+			done
+		) >/dev/null 2>&1 &
+	fi
+	;;
+stop)
+	;;
+restart|reload)
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac
