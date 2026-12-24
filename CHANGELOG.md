@@ -25,6 +25,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   named a path on the build machine, so the check failed on every download.
   `SHA256SUMS` was right all along.
 
+### Components
+
+- **bmcd 2.55.0**, from 2.54.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.55.0/CHANGELOG.md)).
+- **tpi 3.1.1**, from 3.1.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.1.1/CHANGELOG.md)).
+
 ## [v2.64.0] — 2026-12-24
 
 **Logins that stay open under attack, and less code.** Somebody who guesses
