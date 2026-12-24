@@ -25,9 +25,9 @@ Tested by us on two v2.5.2 boards, one updated from v2.66.0 and one from a test
 build of this release: the image passed every check of the promotion gate, and all
 eight nodes kept running. With a test build we also crashed the kernel of one board
 on purpose: the watchdog reset the board, SSH answered again after 38 seconds, and
-its four nodes kept running. **We did not test this
-firmware on a v2.4 board.** An earlier build of the LLDP change ran on four v2.4
-boards of its author; the watchdog has not run on a v2.4 at all.
+its four nodes kept running. **We did not test this firmware on a v2.4 board.** An
+earlier build of the LLDP change ran on four v2.4 boards of its author; the
+watchdog has not run on a v2.4 at all.
 
 ### Before you update
 
