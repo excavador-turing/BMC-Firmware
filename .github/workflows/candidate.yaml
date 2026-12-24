@@ -1,0 +1,90 @@
+# Tags a release candidate, vX.Y.Z-rc.N, and starts build.yml on it. GitHub marks
+# it as a pre-release: `releases/latest`, and a board on the `stable` channel, do
+# not see it. A board on the `edge` channel DOES.
+#
+# When: a component pin moved on hive (the pull request of component-pins.yaml,
+# or a person's), or by hand.
+#
+# A candidate is there to be flashed on a real board. It never becomes a release
+# by itself; final-release.yaml does that, and a person has to approve it.
+name: Release candidate
+
+on:
+  push:
+    branches: [hive]
+    paths:
+      - tp2bmc/package/bmcd/bmcd.mk
+      - tp2bmc/package/tpi/tpi.mk
+      - tp2bmc/package/bmc-ui/bmc-ui.mk
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "X.Y.Z of the release this leads to; empty: worked out from CHANGELOG.md"
+        type: string
+        default: ""
+
+concurrency:
+  group: firmware-tags
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    name: tag a candidate
+    if: >-
+      github.ref == 'refs/heads/hive'
+      && (github.event_name == 'workflow_dispatch' || vars.AUTO_RELEASE == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the tag
+      actions: write # starts build.yml on it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: which candidate is this
+        id: next
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          python3 scripts/firmware_release.py candidate --version "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # build.yml asks the same on the tag. Asked here first, a stale pin costs a
+      # message and not a tag that has no release.
+      - name: every pin is the latest
+        if: steps.next.outputs.tag != ''
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ steps.next.outputs.tag }}
+        run: GITHUB_REF="refs/tags/$TAG" GITHUB_TOKEN="$TOKEN" ./tests/pins-are-current.sh
+
+      - name: tag it
+        if: steps.next.outputs.tag != ''
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "refs/tags/$TAG"
+
+      # A tag pushed with the job's own token starts nothing; workflow_dispatch
+      # is the exception GitHub documents, so no other credential is needed.
+      # build.yml then sees the ref of the tag, as after a push by a person.
+      - name: build it
+        if: steps.next.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f logLevel=info
+          {
+            echo "Started build.yml on $TAG. When the pre-release is there, flash it on a real board."
+            echo "If it is good: \`gh workflow run final-release.yaml --repo $GITHUB_REPOSITORY -f candidate=$TAG\`"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

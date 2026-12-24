@@ -18,8 +18,11 @@ start() {
     # unkept, and silently: nothing logs a renewal that was never attempted.
     /etc/bmcd/generate_self_signedx509.sh
 
+    # The console by name, not whatever the caller has: a restart over SSH gave
+    # the daemon that session's pipes. The session then did not end, and once it
+    # was gone, writes to stdout failed for bmcd and for what it runs.
     start-stop-daemon --start --quiet --background --make-pidfile --pidfile "$PIDFILE" --no-close \
-        --exec "$BIN" -- --config "/etc/bmcd/config.yaml"
+        --exec "$BIN" -- --config "/etc/bmcd/config.yaml" </dev/null >/dev/console 2>&1
 
     # Note: there are a lot of init.d scripts in buildroot packages that use -b/--background flag
     # for programs that don't daemonize themselves. Contrary to the vast majority of them, it's

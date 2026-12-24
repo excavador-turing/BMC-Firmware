@@ -82,3 +82,13 @@ sha256  46c4eb8bfcfc2ce7d2f6b3d15729c2a442e6af283d0531e4c7a465d97c9cb0a1  tpi-e8
 # Measured 2026-12-24 in CI's own container (tc-718cfd85b5f7cea6, rustc
 # 1.98.1), with a copy of scripts/bmcd-hash.sh that names tpi.
 sha256  ddf9ef7c26d18eabbf779fb0fd8264d36c37301eb07eee768fa869d191e0457f  tpi-62522869971fdc34dbc243cf8a4d00cb722f41a0-cargo2.tar.gz
+#
+# tpi 3.1.0, d7547c4b, from 3.0.0. Moved by scripts/pins.py; what changed:
+# https://github.com/excavador-turing/tpi/releases/tag/v3.1.0
+# Measured in CI's container by scripts/cargo-hash.sh, 2026-12-24.
+sha256  2e34dfda2779845e5684212be3465115065bf802d5e612893b3630a5b956e180  tpi-d7547c4b8ace3b34868389c075daa10d8f524538-cargo2.tar.gz
+#
+# tpi 3.1.1, 70a96bc7, from 3.1.0. Moved by scripts/pins.py; what changed:
+# https://github.com/excavador-turing/tpi/releases/tag/v3.1.1
+# Measured in CI's container by scripts/cargo-hash.sh, 2026-12-24.
+sha256  faae08c4def81f161a3cbc52a5f77e40fef8cc5ef7c8254d52b49ad485a52654  tpi-70a96bc7ca61ced0b0d7dd02d76eae3723213b30-cargo2.tar.gz

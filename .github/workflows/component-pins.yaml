@@ -1,0 +1,165 @@
+# Opens a pull request here when bmcd, tpi or BMC-UI has a new release: the pin,
+# the sum and a changelog line. scripts/pins.py does the work and says why it
+# pins what it pins.
+#
+# It ASKS the three repositories every morning; they do not call this one. A
+# call from there would need a credential that can write here, kept in three
+# repositories that have no other use for it. A day late costs less than that.
+#
+# A person merges the pull request or closes it. A closed one is not opened again
+# for the same versions, unless somebody starts this by hand.
+name: Component pins
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+    inputs:
+      tips:
+        description: Also when nothing was released and only the tip of bmcd or tpi moved
+        type: boolean
+        default: false
+
+concurrency:
+  group: component-pins
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Two jobs, so that what downloads and unpacks other people's crates has no
+  # token that can write. It hands over a patch.
+  measure:
+    name: find and measure
+    # Off until the repository variable AUTO_RELEASE is `true`, like the rest.
+    if: github.event_name == 'workflow_dispatch' || vars.AUTO_RELEASE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      go: ${{ steps.known.outputs.go }}
+      id: ${{ steps.plan.outputs.id }}
+      title: ${{ steps.plan.outputs.title }}
+    permissions:
+      contents: read
+      pull-requests: read # is there one for these versions already
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: is there a new release
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TIPS: ${{ inputs.tips && '--tips' || '' }}
+        run: |
+          set -euo pipefail
+          python3 scripts/pins.py --dry-run ${TIPS:+"$TIPS"} | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: was it proposed before
+        id: known
+        if: steps.plan.outputs.id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.plan.outputs.id }}
+          # By hand, one that was closed may be opened again.
+          STATE: ${{ github.event_name == 'workflow_dispatch' && 'open' || 'all' }}
+        run: |
+          set -euo pipefail
+          known=$(gh pr list --repo "$GITHUB_REPOSITORY" --state "$STATE" --limit 200 \
+                    --json number,headRefName,isCrossRepository \
+                    --jq ".[] | select(.isCrossRepository | not)
+                          | select(.headRefName | startswith(\"bot/pins-$ID-\")) | .number" | head -1)
+          if [ -n "$known" ]; then
+            echo "Pull request #$known already proposes this." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: move the pins and measure the sums
+        if: steps.known.outputs.go == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TIPS: ${{ inputs.tips && '--tips' || '' }}
+          EXPECTED: ${{ steps.plan.outputs.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pins"
+          export GITHUB_OUTPUT="$RUNNER_TEMP/second"
+          python3 scripts/pins.py ${TIPS:+"$TIPS"} --body "$RUNNER_TEMP/pins/body.md"
+          # A component released again while this ran: the next run takes both.
+          grep -qx "id=$EXPECTED" "$RUNNER_TEMP/second" \
+            || { echo "::error::the releases moved during the measurement; run this again"; exit 1; }
+          git diff --binary > "$RUNNER_TEMP/pins/pins.patch"
+          git --no-pager diff
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.known.outputs.go == 'true'
+        with:
+          name: pins
+          path: ${{ runner.temp }}/pins/*
+          if-no-files-found: error
+          retention-days: 7
+
+  propose:
+    name: open the pull request
+    needs: measure
+    if: needs.measure.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the branch bot/pins-*
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: pins
+          path: ${{ runner.temp }}/pins
+
+      - name: commit the patch to a new branch
+        id: branch
+        env:
+          ID: ${{ needs.measure.outputs.id }}
+          TITLE: ${{ needs.measure.outputs.title }}
+        run: |
+          set -euo pipefail
+          git apply --index "$RUNNER_TEMP/pins/pins.patch"
+          # The patch comes from the other job. Nothing but these may be in it.
+          if git diff --cached --name-only | grep -vxE \
+               'CHANGELOG\.md|tp2bmc/package/(bmcd|tpi|bmc-ui)/(bmcd|tpi|bmc-ui)\.(mk|hash)'; then
+            echo "::error::the patch touches files that are not pins"
+            exit 1
+          fi
+          branch="bot/pins-$ID-$GITHUB_RUN_ID"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "$TITLE" -m "Moved and measured by .github/workflows/component-pins.yaml."
+          git push origin "HEAD:refs/heads/$branch"
+          echo "name=$branch" >> "$GITHUB_OUTPUT"
+
+      # A new branch each time and never a force push: if somebody added a commit
+      # to the older one, it is still there.
+      - name: open it, and close the older ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ needs.measure.outputs.title }}
+          BRANCH: ${{ steps.branch.outputs.name }}
+        run: |
+          set -euo pipefail
+          if ! url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base hive --head "$BRANCH" \
+                       --title "$TITLE" --body-file "$RUNNER_TEMP/pins/body.md"); then
+            echo "::error::$BRANCH is pushed and the pull request was refused. Settings, Actions, General: 'Allow GitHub Actions to create and approve pull requests' has to be on, for the organisation and here."
+            exit 1
+          fi
+          echo "$url" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+              --json number,headRefName,isCrossRepository \
+              --jq '.[] | select(.isCrossRepository | not)
+                    | select(.headRefName | startswith("bot/pins-"))
+                    | "\(.number) \(.headRefName)"' |
+          while read -r number head; do
+            [ "$head" != "$BRANCH" ] || continue
+            gh pr close "$number" --repo "$GITHUB_REPOSITORY" --comment "Newer releases: replaced by $url."
+          done

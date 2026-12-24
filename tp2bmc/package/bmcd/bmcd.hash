@@ -11,7 +11,7 @@
 # rust-bin 1.98.1 vendored
 # 84b9825371b085cea0f21ef03efd50893cfb16c0806cecb98c3700d605b44b9c.
 # TO GET THE LINE FOR A NEW PIN: run `just bmcd-hash` BEFORE the first push. It
-# measures the sum in the container CI builds in (scripts/bmcd-hash.sh) and
+# measures the sum in the container CI builds in (scripts/cargo-hash.sh) and
 # prints the line; paste it under a comment for the release, so the pull
 # request is green on its first run. Fallback, only when that recipe cannot
 # run (no toolchain image exists yet for the current toolchain id): put an
@@ -342,3 +342,13 @@ sha256  473b8dfe4fc722b11c9f3f5d522581c010ac03deed12d4fd6ba1826a5e3d1b67  bmcd-1
 # Measured 2026-12-24 with `just bmcd-hash`'s script in CI's own container
 # (tc-718cfd85b5f7cea6, rustc 1.98.1).
 sha256  2e1656b977ce133c560ba6706abcf84c93a2773c7df39a5a7717e732b23031f9  bmcd-1c3650c3773e4e9ebe8d3ed3800b41cbc2b7980e-cargo2.tar.gz
+#
+# bmcd 2.54.0, 7d7bcd57, from 2.53.0. Moved by scripts/pins.py; what changed:
+# https://github.com/excavador-turing/bmcd/releases/tag/v2.54.0
+# Measured in CI's container by scripts/cargo-hash.sh, 2026-12-24.
+sha256  862262683f507bf7c14e108a62c2194b8ad6409785d31efabacfc4dac029558f  bmcd-7d7bcd5727f912f51e3abfe69e45c8a13b8ff0c1-cargo2.tar.gz
+#
+# bmcd 2.55.0, 10c76017, from 2.54.0. Moved by scripts/pins.py; what changed:
+# https://github.com/excavador-turing/bmcd/releases/tag/v2.55.0
+# Measured in CI's container by scripts/cargo-hash.sh, 2026-12-24.
+sha256  9f01156a8c8538303e0d01f093f5c18be54dede74a9656dd08b40b4ef67afbfe  bmcd-10c76017a43e96f7592f0f73ac0497947836ee25-cargo2.tar.gz
