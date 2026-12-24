@@ -13,8 +13,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+**A smaller kernel, without the parts this board never used.** The update file is
+31.3 MB, 1.9 MB less than v2.65.0. The work is Daniel Steinhauf's
+([@danste22](https://github.com/danste22)); thank you.
+
+Pins are those of v2.65.0: bmcd 2.55.0, tpi 3.1.1 and BMC-UI 4.11.0. Linux
+6.18.67 and Buildroot 2025.02.20 are the same versions, but the kernel is built
+with a different configuration.
+
+Tested by us on two v2.5.2 boards, updated from v2.65.0: the image passed every
+check of the promotion gate, and all eight nodes kept running. On one of them we
+also made the board refuse the new image, and it went back to v2.65.0 by itself;
+restarted through U-Boot; and wrote to the eMMC of an RK1 over USB and read the
+same data back. **We did not test this firmware on a v2.4 board, and we did not
+flash a complete image to a module with it.**
+
 ### Before you update
 
+- **On a v2.4 board, wait, or shut the nodes down cleanly first.** The update
+  starts the new kernel from the running one (kexec). That works on our v2.5.2
+  boards. If it fails, the board restarts through U-Boot, and a v2.4 then cuts the
+  power of its nodes.
 - **The BMC can no longer use swap, load a kernel module, open an IPv6 tunnel
   (SIT included), or use a USB keyboard or mouse.** IPv6 itself and the serial
   console stay. If a script of yours on the board runs `swapon` or `modprobe`,
@@ -28,7 +47,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`AF_ALG`) and System V IPC, which nothing in the image needs. Written by
   Daniel Steinhauf ([@danste22](https://github.com/danste22),
   [#169](https://github.com/excavador-turing/BMC-Firmware/pull/169)).
-
 - **`rockusb`, the driver that writes an RK1's eMMC over USB, is built into the
   kernel.** It was the only module, so the kernel no longer loads modules at
   all, and `/lib/modules`, `/etc/modules` and `S92modules` are gone. The driver
@@ -36,11 +54,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `S10mdev` and fails the build if that script is left wrong. Written by
   Daniel Steinhauf
   ([#170](https://github.com/excavador-turing/BMC-Firmware/pull/170)).
-
 - **The kexec reboot hook no longer requires the inittab `swapoff` line.**
   `post_build_swap.sh` deletes that line, and the next build used to stop.
   The exec step now sits just before `umount -a -r`.
-
 - **The shipped network file no longer runs `/etc/network/nfs_check`.** It only
   mattered to a board whose root is on NFS. The script itself stays in the
   image, because a network file saved by an earlier version still calls it.
