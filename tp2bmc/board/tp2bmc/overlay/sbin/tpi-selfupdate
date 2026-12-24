@@ -618,7 +618,7 @@ fi
 base="https://github.com/$REPO/releases/download/$target"
 image="tp2-bmc-firmware-ota-$target.tpu"
 
-# The per-file .sha256 assets record the absolute path they were generated
+# Up to v2.64.0 the per-file .sha256 assets record the path they were generated
 # from on the build machine, so `sha256sum -c` on one of them fails to open a
 # file rather than reporting a mismatch. SHA256SUMS lists bare basenames.
 sums=$(curl -sSfL --max-time 30 "$base/SHA256SUMS") \
