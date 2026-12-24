@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: David Flemström <david.flemstrom@gmail.com>
+Date: Thu, 24 Dec 2026 20:00:00 +0100
+Subject: [PATCH] net: dsa: rtl8365mb: trap LLDP to the CPU
+
+LLDP (IEEE 802.1AB) is the protocol with which a device describes itself
+to the device at the other end of one cable. A frame goes to
+01:80:c2:00:00:0e, a reserved multicast address (RMA) that a bridge must
+not forward. The register RMA_CTRL0E tells the ASIC what to do with a
+frame to this address.
+
+The driver never writes RMA_CTRL0E. With FORWARD there, the ASIC floods
+LLDP frames between its ports, as it did with BPDUs before net-dsa/0018.
+A switch at the other end of ge0 then sees each node as a direct
+neighbour on that one port, and does not see the board at all. A
+controller that draws a topology from LLDP (UniFi, for one) then draws
+the nodes in the wrong place.
+
+Trap LLDP to the CPU instead: the ASIC then sends each frame only to the
+CPU port and does not forward it. net-dsa/0014 does the same for LACP
+frames and net-dsa/0018 for BPDUs. The register address and the
+operation field are those of rtl8367c_setAsicRma() in the Realtek
+vendor driver, which gives index 0x0e a register of its own
+(RTL8367C_REG_RMA_CTRL0E, 0x080e).
+
+The CPU tag of a trapped frame carries the ingress port and REASON =
+TRAP. The frame thus arrives on the user port (ge0, node1, ...), and
+tag_rtl8_4 does not set offload_fwd_mark. For this address
+br_handle_frame() does not forward the frame. It passes the frame up on
+the port, where an LLDP daemon (lldpd in this firmware) reads it. A
+frame that the daemon sends leaves through the port that the CPU tag
+names.
+
+A bridge that has bit 14 of group_fwd_mask set (0x4000) forwards LLDP
+in software, which gives the old behaviour back.
+
+rtl8365mb_setup() installs the trap one time.
+
+Signed-off-by: David Flemström <david.flemstrom@gmail.com>
+---
+--- a/drivers/net/dsa/realtek/rtl8365mb_lag.c
++++ b/drivers/net/dsa/realtek/rtl8365mb_lag.c
+@@ -49,6 +49,7 @@
+  */
+ #define RTL8365MB_REG_RMA_CTRL00			0x0800
+ #define RTL8365MB_REG_RMA_CTRL02			0x0802
++#define RTL8365MB_REG_RMA_CTRL0E			0x080e
+ #define   RTL8365MB_RMA_PORTISO_LEAKY			BIT(0)
+ #define   RTL8365MB_RMA_VLAN_LEAKY			BIT(1)
+ #define   RTL8365MB_RMA_OP_TRAP_TO_CPU			BIT(7)
+@@ -129,6 +130,35 @@ int rtl8365mb_rma_trap_bpdu(struct realt
+ 	return regmap_write(priv->map, RTL8365MB_REG_RMA_CTRL00, val);
+ }
+ 
++/*
++ * Trap 01:80:c2:00:00:0e (LLDP, IEEE 802.1AB) to the CPU port.
++ *
++ * LLDP is a link protocol: a frame describes the sender to the device at
++ * the other end of one cable, and a bridge must not pass it on. With
++ * FORWARD, the ASIC floods the frame between its ports. The switch at the
++ * other end of ge0 then sees the nodes as its direct neighbours, and an
++ * LLDP daemon on the board cannot tell on which port a frame arrived.
++ *
++ * With the trap, the ASIC sends each LLDP frame only to the CPU port. The
++ * CPU tag carries the ingress port, so the frame arrives on the user port
++ * (ge0, node1, ...). REASON is TRAP, so tag_rtl8_4 does not set
++ * offload_fwd_mark and the bridge decides in software. For this address
++ * br_handle_frame() does not forward: it passes the frame up on the port,
++ * where an LLDP daemon reads it. To have the bridge forward LLDP again,
++ * set bit 14 of its group_fwd_mask (0x4000).
++ *
++ * A frame that the daemon sends leaves through the port that the CPU tag
++ * names. The trap does not apply to it.
++ */
++int rtl8365mb_rma_trap_lldp(struct realtek_priv *priv)
++{
++	u32 val = RTL8365MB_RMA_OP_TRAP_TO_CPU |
++		  RTL8365MB_RMA_VLAN_LEAKY |
++		  RTL8365MB_RMA_PORTISO_LEAKY;
++
++	return regmap_write(priv->map, RTL8365MB_REG_RMA_CTRL0E, val);
++}
++
+ static int rtl8365mb_trunk_set_flood(struct realtek_priv *priv, bool enable)
+ {
+ 	return regmap_update_bits(priv->map, RTL8365MB_REG_PORT_TRUNK_CTRL,
+--- a/drivers/net/dsa/realtek/rtl8365mb_lag.h
++++ b/drivers/net/dsa/realtek/rtl8365mb_lag.h
+@@ -15,6 +15,7 @@ int rtl8365mb_port_lag_leave(struct dsa_
+ int rtl8365mb_port_lag_change(struct dsa_switch *ds, int port);
+ void rtl8365mb_lag_bridge_fixup_refresh(struct dsa_switch *ds, int port_hint);
+ int rtl8365mb_rma_trap_bpdu(struct realtek_priv *priv);
++int rtl8365mb_rma_trap_lldp(struct realtek_priv *priv);
+ int rtl8365mb_lag_vlan_sync_register(struct realtek_priv *priv);
+ void rtl8365mb_lag_vlan_sync_unregister(struct realtek_priv *priv);
+ 
+--- a/drivers/net/dsa/realtek/rtl8365mb_main.c
++++ b/drivers/net/dsa/realtek/rtl8365mb_main.c
+@@ -2683,6 +2683,12 @@ static int rtl8365mb_setup(struct dsa_sw
+ 		dev_warn(priv->dev, "could not trap BPDUs to the CPU: %pe\n",
+ 			 ERR_PTR(ret));
+ 
++	/* LLDP stops at each port and goes to the CPU with its ingress port. */
++	ret = rtl8365mb_rma_trap_lldp(priv);
++	if (ret)
++		dev_warn(priv->dev, "could not trap LLDP to the CPU: %pe\n",
++			 ERR_PTR(ret));
++
+ 	/* Start statistics counter polling */
+ 	rtl8365mb_stats_setup(priv);
+ 
+-- 
+2.43.0

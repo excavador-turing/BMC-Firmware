@@ -16,4 +16,27 @@ TP2BMC_CARGO_OWN_PROFILE = env \
 	-u CARGO_PROFILE_RELEASE_LTO \
 	-u CARGO_PROFILE_RELEASE_CODEGEN_UNITS
 
+# Buildroot builds lldpd without privilege separation, so the code that parses
+# frames from whatever is plugged into a port, or runs on a node, would run as
+# root. With it, that code runs in a chroot as `nobody`, and a small root
+# process does only the few things that need root.
+#
+# The user is `nobody`, not a new `_lldpd`: a board whose root password was
+# changed keeps its own /etc/passwd in the overlay, so a user added by an update
+# would not exist there, and lldpd refuses to start without its user.
+#
+# These come after the package's own --disable-privsep, and the last one counts.
+# The hook stops the build if that ever changes.
+LLDPD_CONF_OPTS += \
+	--enable-privsep \
+	--with-privsep-user=nobody \
+	--with-privsep-group=nobody
+
+define TP2BMC_LLDPD_CHECK_PRIVSEP
+	grep -q '^#define ENABLE_PRIVSEP' $(@D)/config.h
+	grep -q '^#define PRIVSEP_USER "nobody"$$' $(@D)/config.h
+	grep -q '^#define PRIVSEP_GROUP "nobody"$$' $(@D)/config.h
+endef
+LLDPD_POST_CONFIGURE_HOOKS += TP2BMC_LLDPD_CHECK_PRIVSEP
+
 include $(sort $(wildcard $(BR2_EXTERNAL_TP2BMC_PATH)/package/*/*.mk))

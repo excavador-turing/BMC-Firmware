@@ -156,6 +156,20 @@ BR2_PACKAGE_LIBOPENSSL=y
 # BR2_PACKAGE_LIBOPENSSL_ENABLE_SSL_TRACE is not set
 # BR2_PACKAGE_LIBTIRPC is not set
 BR2_PACKAGE_LIBUBOOTENV=y
+# LLDP, so a managed switch upstream (UniFi, for one) can place the board in
+# its topology: lldpd announces the board on every switch port and lists the
+# neighbour on each. Only LLDP itself, with the 802.1 (VLAN) and 802.3 (link)
+# extensions. The vendor protocols, LLDP-MED and custom TLVs are parsers of
+# frames from the network that nothing here needs. Each is default-y, so each is
+# set not set. Privilege separation is switched on in external.mk.
+# Configuration: overlay/etc/lldpd.d/tp2bmc.conf.
+BR2_PACKAGE_LLDPD=y
+# BR2_PACKAGE_LLDPD_CDP is not set
+# BR2_PACKAGE_LLDPD_FDP is not set
+# BR2_PACKAGE_LLDPD_EDP is not set
+# BR2_PACKAGE_LLDPD_SONMP is not set
+# BR2_PACKAGE_LLDPD_LLDPMED is not set
+# BR2_PACKAGE_LLDPD_CUSTOM_TLV is not set
 BR2_PACKAGE_MDNSD=y
 BR2_PACKAGE_MTD_MKFSUBIFS=y
 # Tools nothing on the board calls. A default-y option comes back if the

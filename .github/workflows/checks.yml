@@ -56,6 +56,7 @@ jobs:
           dash tests/kexec-reboot.sh
           dash tests/build-gate.sh
           dash tests/rtc-boot.sh
+          dash tests/watchdog.sh
 
       - name: contract tests (busybox ash, as on the board)
         run: |
@@ -69,6 +70,7 @@ jobs:
           busybox ash tests/kexec-reboot.sh
           busybox ash tests/build-gate.sh
           busybox ash tests/rtc-boot.sh
+          busybox ash tests/watchdog.sh
 
       # The gate is only as good as its ability to say no. If a mutation that
       # removes a rejection still passes the suite, the suite is decorative.
@@ -322,6 +324,33 @@ jobs:
           done
           cp /tmp/rtc.orig "$rtc"
 
+          # The hardware watchdog. Each mutation resets a board that must not be
+          # reset: a v2.4 board, a board whose owner said no, or a healthy one
+          # whose feeder was stopped without disarming the watchdog.
+          wdt=tp2bmc/board/tp2bmc/overlay/etc/init.d/S03watchdog
+          cp "$wdt" /tmp/wdt.orig
+          trap 'cp /tmp/gate.orig "$gate"; cp /tmp/updater.orig "$updater"; cp /tmp/stager.orig "$stager"; cp /tmp/osupdate.orig "$osupdate"; cp /tmp/kexec.orig "$kexec"; cp /tmp/osunstage.orig "$osunstage"; cp /tmp/rtc.orig "$rtc"; cp /tmp/wdt.orig "$wdt"' EXIT
+          for m in 's|"Turing Pi 2 (v2.5"\*)|"Turing Pi 2 (v2."*)|' \
+                   '/^\t\toff)$/{n;n;s|return 1|return 0|}' \
+                   '/^\t\ton)$/{n;n;s|return 0|return 1|}' \
+                   's/ | tail -n 1$/ | head -n 1/' \
+                   's|^\tkill "$pid"|\tkill -9 "$pid"|' \
+                   's|^\t\[ "$(cat "$PROC/$pid/comm" 2>/dev/null)" = watchdog \] .*$|\ttrue|' \
+                   's|^\tif feeder > /dev/null; then$|\tif false; then|'; do
+            cp /tmp/wdt.orig "$wdt"
+            sed -i "$m" "$wdt"
+            if cmp -s /tmp/wdt.orig "$wdt"; then
+              echo "MUTATION DID NOT APPLY: $m"
+              fails=$((fails + 1))
+            elif dash tests/watchdog.sh >/dev/null 2>&1; then
+              echo "NOT CAUGHT: S03watchdog mutation $m"
+              fails=$((fails + 1))
+            else
+              echo "caught: S03watchdog mutation $m"
+            fi
+          done
+          cp /tmp/wdt.orig "$wdt"
+
           [ "$fails" -eq 0 ]
 
       # The build gate (scripts/build-gate.sh, which build.yml's `gate` job
@@ -403,10 +432,12 @@ jobs:
             tests/mdev-tpi-msd-symlink.sh \
             tests/kexec-reboot.sh \
             tests/rtc-boot.sh \
+            tests/watchdog.sh \
             tp2bmc/package/bmcd/generate_self_signedx509.sh \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00sysrq \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00debugfs \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S01rtc \
+            tp2bmc/board/tp2bmc/overlay/etc/init.d/S03watchdog \
             tp2bmc/board/tp2bmc/overlay/usr/sbin/mdnsd-guard \
             tp2bmc/board/tp2bmc/overlay/etc/default/mdnsd \
             tp2bmc/board/tp2bmc/overlay/sbin/preinit \

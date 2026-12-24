@@ -2,9 +2,10 @@
 #
 # Keep the full magic SysRq command set available on the BMC console.
 #
-# This board has no watchdog, so when its userspace wedges the only remedy is
-# a person walking to the rack and cutting power. A serial reset is the one
-# remote alternative, and it is worth keeping.
+# The hardware watchdog (S03watchdog) restarts a board that hangs, but by
+# default not a v2.4 one, and it does not notice a userspace that is wedged
+# while something still feeds it. A serial reset is then the one alternative to
+# a person walking to the rack and cutting power, and it is worth keeping.
 #
 # What made that dangerous was not SysRq itself but its trigger: a BREAK on
 # console=ttyS0, which USB-serial adapters assert whenever a port is opened,
