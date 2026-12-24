@@ -17,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **`osupdate` refuses an argument that is not an image.** `osupdate --help`, a
   wrong path or an empty file used to stage an empty update for the next boot.
+- **An update can be staged again after it was cancelled.** In the boot right
+  after an update, a second staging failed with "File exists" until the BMC was
+  rebooted.
 
 ## [v2.65.0] — 2026-12-24
 
