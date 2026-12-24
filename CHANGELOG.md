@@ -15,17 +15,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Before you update
 
-- **The BMC can no longer mount network shares, use swap, or load a kernel
-  module.** NFS and CIFS (SMB), swap, IPv6 tunnels (SIT included), host USB
-  keyboards and mice, and kernel modules are not in this kernel. IPv6 itself
-  and the serial console stay. If a script of yours on the board mounts a
-  share or runs `modprobe`, it will stop working.
+- **The BMC can no longer use swap, load a kernel module, open an IPv6 tunnel
+  (SIT included), or use a USB keyboard or mouse.** IPv6 itself and the serial
+  console stay. If a script of yours on the board runs `swapon` or `modprobe`,
+  it will stop working. Mounting an NFS or CIFS (SMB) share did not work
+  before either; v2.63.0 has no support for them.
 
 ### Changed
 
 - **The kernel is smaller.** It is compressed with xz instead of gzip, and the
   parts listed above are gone, with the kernel crypto API for programs
-  (`AF_ALG`) and System V IPC, which nothing in the image uses. Written by
+  (`AF_ALG`) and System V IPC, which nothing in the image needs. Written by
   Daniel Steinhauf ([@danste22](https://github.com/danste22),
   [#169](https://github.com/excavador-turing/BMC-Firmware/pull/169)).
 
