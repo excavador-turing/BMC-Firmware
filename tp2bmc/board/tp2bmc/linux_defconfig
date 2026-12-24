@@ -262,9 +262,10 @@ CONFIG_DMA_CMA=y
 CONFIG_PRINTK_TIME=y
 CONFIG_FRAME_WARN=2048
 CONFIG_MAGIC_SYSRQ=y
-# Keep the full SysRq command set, including reboot and power off. On a board
-# with no watchdog, a serial reset is the only remedy short of walking to the
-# rack, and giving that up would be a worse trade than the risk it carries.
+# Keep the full SysRq command set, including reboot and power off. Where the
+# hardware watchdog is off (v2.4 by default) or still being fed, a serial reset
+# is the only remedy short of walking to the rack, and giving that up would be a
+# worse trade than the risk it carries.
 #
 # The risk is real, though: a BREAK on console=ttyS0 triggers SysRq and the
 # next byte is the command, and USB-serial adapters assert BREAK whenever a

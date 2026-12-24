@@ -1,0 +1,151 @@
+#!/bin/sh
+#
+# Feed the T113's hardware watchdog, so that a hung BMC restarts by itself.
+#
+# While this runs, the kernel or userspace has to stay alive enough to write to
+# /dev/watchdog every few seconds. When that stops for 16 seconds, the longest
+# time the chip can count, the chip resets the board. Without it a kernel panic
+# or a hard hang (BMC-Firmware#189) lasts until someone cuts the power:
+# kernel.panic is 0 here, so a panic does not restart either.
+#
+# Which boards. A watchdog reset goes through the boot ROM and U-Boot.
+#
+#   v2.5  the node power rails go through the gpio-latch and survive the reset:
+#         the nodes keep running. On by default.
+#   v2.4  the rails hang on the SoC's own pins (PD4-PD7), so the reset cuts the
+#         power of every node. Off, unless the owner asks for it.
+#
+# A board this script does not recognise counts as v2.4. To choose for yourself,
+# put one line in /etc/default/watchdog; it is kept across firmware updates:
+#
+#   WATCHDOG=on     WATCHDOG=off     WATCHDOG=auto (the default)
+#
+# A new image on trial. This starts before S99postupdate judges the image. If
+# the image hangs in between, the reset sends it back: U-Boot has already
+# deleted nextboot, so it boots the previous image.
+#
+# What this does not do: it does not notice a single dead service, and it does
+# not cover the time before this script or after `stop`. The kernel driver stops
+# the watchdog when a kernel starts and when it restarts, kexec included.
+
+DEV=${DEV:-/dev/watchdog}
+MODEL_FILE=${MODEL_FILE:-/proc/device-tree/model}
+CONF=${CONF:-/etc/default/watchdog}
+PIDFILE=${PIDFILE:-/var/run/watchdog.pid}
+PROC=${PROC:-/proc}
+WATCHDOG_BIN=${WATCHDOG_BIN:-/sbin/watchdog}
+
+# Seconds between two writes, and seconds without one until the reset. 16 is the
+# most the chip can do; a larger number is refused by the driver.
+FEED=2
+TIMEOUT=16
+
+# The last WATCHDOG= line of the settings file. Read, not sourced: a typo in it
+# must not stop this script.
+setting() {
+	sed -n 's/^[[:space:]]*WATCHDOG=["'\'']\{0,1\}\([A-Za-z]*\).*$/\1/p' "$CONF" 2>/dev/null | tail -n 1
+}
+
+# Sets WHY. Returns 0 when the watchdog should run.
+wanted() {
+	model=$(tr -d '\0' < "$MODEL_FILE" 2>/dev/null)
+	choice=$(setting)
+	case "$choice" in
+		on)
+			WHY="set in $CONF"
+			return 0
+			;;
+		off)
+			WHY="set in $CONF"
+			return 1
+			;;
+		""|auto)
+			;;
+		*)
+			echo "watchdog: WATCHDOG=$choice in $CONF is not on, off or auto: using auto" >&2
+			;;
+	esac
+	case "$model" in
+		"Turing Pi 2 (v2.5"*)
+			WHY="$model"
+			return 0
+			;;
+	esac
+	WHY="${model:-unknown board}: a watchdog reset could cut the power of the nodes"
+	return 1
+}
+
+# The pid of our feeder, if it runs. The name is checked because a pid file can
+# outlive its process.
+feeder() {
+	pid=$(cat "$PIDFILE" 2>/dev/null)
+	[ -n "$pid" ] || return 1
+	[ "$(cat "$PROC/$pid/comm" 2>/dev/null)" = watchdog ] || return 1
+	echo "$pid"
+}
+
+start() {
+	if ! wanted; then
+		echo "Hardware watchdog: off ($WHY)"
+		return 0
+	fi
+	if [ ! -c "$DEV" ]; then
+		echo "Hardware watchdog: FAIL (no $DEV)"
+		return 1
+	fi
+	if feeder > /dev/null; then
+		echo "Hardware watchdog: already on"
+		return 0
+	fi
+	# In the foreground of its own background job, so that $! is the feeder.
+	"$WATCHDOG_BIN" -F -t "$FEED" -T "$TIMEOUT" "$DEV" < /dev/null > /dev/null 2>&1 &
+	pid=$!
+	echo "$pid" > "$PIDFILE"
+	# A busy or full board must not look like a hung one: run before other
+	# processes, and never be the one the kernel kills when memory runs out.
+	renice -n -20 -p "$pid" > /dev/null 2>&1
+	echo -1000 2>/dev/null > "$PROC/$pid/oom_score_adj"
+	echo "Hardware watchdog: on, ${TIMEOUT} s ($WHY)"
+}
+
+# SIGTERM makes the feeder write the "magic close" character, which disarms the
+# watchdog. SIGKILL would leave it armed, and the board would reset.
+stop() {
+	pid=$(feeder) || return 0
+	kill "$pid" 2>/dev/null
+	n=0
+	while feeder > /dev/null && [ "$n" -lt 5 ]; do
+		sleep 1
+		n=$((n + 1))
+	done
+	if feeder > /dev/null; then
+		echo "Hardware watchdog: FAIL (the feeder did not stop)"
+		return 1
+	fi
+	rm -f "$PIDFILE"
+	echo "Hardware watchdog: off"
+}
+
+case "$1" in
+	start|"")
+		start
+		;;
+	stop)
+		stop
+		;;
+	restart|reload)
+		stop && start
+		;;
+	status)
+		if feeder > /dev/null; then
+			echo "on"
+		else
+			echo "off"
+			exit 3
+		fi
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart|status}"
+		exit 1
+		;;
+esac

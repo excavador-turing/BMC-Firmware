@@ -13,6 +13,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A v2.5 board that hangs now restarts by itself**
+  ([#189](https://github.com/excavador-turing/BMC-Firmware/issues/189)). The new
+  `S03watchdog` feeds the T113's hardware watchdog. When a kernel panic or a hard
+  hang stops it for 16 seconds, the chip resets the board; before, the board
+  stayed dead until someone cut its power. The nodes of a v2.5 board keep running
+  through the reset.
+
+  **On a v2.4 board it is off**, because there the reset cuts the power of all
+  four nodes. `WATCHDOG=on` in `/etc/default/watchdog` switches it on, and
+  `WATCHDOG=off` switches it off on a v2.5; the file is kept across updates.
+
+  It also covers a new image on trial: if that hangs after `S03watchdog` and
+  before the promotion gate has judged it, the reset returns the board to the
+  previous image. It does not notice a single service that died.
+
 ## [v2.66.0] — 2026-12-24
 
 **A smaller kernel, without the parts this board never used.** The update file is
