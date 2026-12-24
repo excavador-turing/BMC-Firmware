@@ -15,10 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [v2.63.0] — 2026-12-24
 
-**Fixes, most of them from the community.** The metrics page no longer reads
-the flash on every scrape, the clock is right from boot on a v2.5 board, logins
-are harder to guess, and a staged update can be cancelled in one case where it
-could not.
+**Fixes, most of them from the community.** A metrics scrape no longer reads the
+flash each time, the kernel leaves off a flash read mode that is under
+suspicion, logins are harder to guess, and a staged update can be cancelled in
+one case where it could not.
 
 Pins **bmcd 2.53.0** (v2.62.1 had 2.52.1), **tpi 3.0.0** (2.1.0) and **BMC-UI
 4.10.1** (4.10.0). Linux 6.18.67, with one change to its SPI NAND driver, and
@@ -84,18 +84,18 @@ the case fan.
   that a gate which never writes the mark, or an `osunstage` that ignores it,
   is caught.
 
-- **The kernel clock is read from the battery-backed PCF8563 at boot.** Until
-  chrony had an answer the clock stayed at 1970. The Linux device tree already
-  aliases that chip to `rtc0` and the SoC clock to `rtc1`, and the kernel
-  options that read `rtc0` at boot and write the disciplined time back were
-  already the defaults. They are now named in the defconfig, so a later
-  default cannot drop them. An init script also reads whichever `rtcN` is the
-  PCF8563, and when that is not `rtc0` it writes the disciplined time back to
-  that chip, in UTC, once chrony is synchronised. It does not hardcode `rtc1`.
-  The script ignores a time before 2022 (a dead battery) or past January 2038,
-  the limit the kernel applies too. A v2.4 board has no PCF8563 and the script
-  does nothing. The time card is unchanged. Thank you, Daniel Steinhauf
-  ([@danste22](https://github.com/danste22)), for the report and the fix
+- **The battery-backed clock is read at boot under whatever number it has.**
+  On a v2.5 board the kernel already set its clock from the PCF8563 at boot,
+  because that chip is `rtc0` in the Linux device tree; both our boards log it
+  on v2.61.0. The kernel options behind that are now named in the defconfig, so
+  a later default cannot drop them. New is an init script that looks for the
+  PCF8563 by name. If the chip comes up under another number, the script still
+  reads it, and once chrony is synchronised it writes the time back to that
+  chip, in UTC. It ignores a time before 2022 (a dead battery) or past January
+  2038, the limit the kernel applies too. A v2.4 board has no PCF8563, so there
+  the clock still starts in 1970 until chrony answers. Thank you, Daniel
+  Steinhauf ([@danste22](https://github.com/danste22)), for the report and the
+  change
   ([#241](https://github.com/excavador-turing/BMC-Firmware/issues/241),
   [#242](https://github.com/excavador-turing/BMC-Firmware/pull/242)).
 
