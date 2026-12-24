@@ -92,3 +92,9 @@ sha256  2e34dfda2779845e5684212be3465115065bf802d5e612893b3630a5b956e180  tpi-d7
 # https://github.com/excavador-turing/tpi/releases/tag/v3.1.1
 # Measured in CI's container by scripts/cargo-hash.sh, 2026-12-24.
 sha256  faae08c4def81f161a3cbc52a5f77e40fef8cc5ef7c8254d52b49ad485a52654  tpi-70a96bc7ca61ced0b0d7dd02d76eae3723213b30-cargo2.tar.gz
+#
+# tpi 393d360a: 3.1.1 plus one merge that changes only its workflows, README and
+# changelog (tpi#52). Nothing in src or Cargo.*, so the program is the same. The
+# pin moves because a firmware tag is refused while it is not the tip of `hive`.
+# Measured in CI's container by scripts/cargo-hash-in-ci-image.sh, 2026-12-24.
+sha256  ea66b202a8dd702a9c0fa5572ab8ae516af6d5588889e3ac13db310d6047d6a3  tpi-393d360a1c7b4b76288ed9ecba986b0ed3550c70-cargo2.tar.gz
