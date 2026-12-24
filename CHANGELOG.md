@@ -44,7 +44,7 @@ testing them and for the fix to the restart over SSH.
   U-Boot.** The nodes that were on are then switched on again. An update from
   v2.61.0 or older goes that way, and so does any restart that falls back to
   U-Boot. Shut the nodes down cleanly before you update, until you have seen one
-  update keep them running ([Reboots](README.md#reboots)).
+  update keep them running ([Reboots](https://github.com/excavador-turing/BMC-Firmware/blob/hive/README.md#reboots)).
 
 ### Fixed
 
