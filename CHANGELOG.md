@@ -13,35 +13,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [v2.66.0] — 2026-12-24
-
-**A smaller kernel, without the parts this board never used.** The update file is
-31.3 MB, 1.9 MB less than v2.65.0. The work is Daniel Steinhauf's
-([@danste22](https://github.com/danste22)); thank you.
-
-Pins are those of v2.65.0: bmcd 2.55.0, tpi 3.1.1 and BMC-UI 4.11.0. Linux
-6.18.67 and Buildroot 2025.02.20 are the same versions, but the kernel is built
-with a different configuration.
-
-Tested by us on two v2.5.2 boards, updated from v2.65.0: the image passed every
-check of the promotion gate, and all eight nodes kept running. On one of them we
-also made the board refuse the new image, and it went back to v2.65.0 by itself;
-restarted through U-Boot; and wrote to the eMMC of an RK1 over USB and read the
-same data back. **We did not test this firmware on a v2.4 board, and we did not
-flash a complete image to a module with it.**
-
-### Before you update
-
-- **On a v2.4 board, wait, or shut the nodes down cleanly first.** The update
-  starts the new kernel from the running one (kexec). That works on our v2.5.2
-  boards. If it fails, the board restarts through U-Boot, and a v2.4 then cuts the
-  power of its nodes.
-- **The BMC can no longer use swap, load a kernel module, open an IPv6 tunnel
-  (SIT included), or use a USB keyboard or mouse.** IPv6 itself and the serial
-  console stay. If a script of yours on the board runs `swapon` or `modprobe`,
-  it will stop working. Mounting an NFS or CIFS (SMB) share did not work
-  before either.
-
 ### Added
 
 - **The board speaks LLDP on every switch port.** LLDP (IEEE 802.1AB) is the
@@ -76,7 +47,38 @@ flash a complete image to a module with it.**
   Confirmed on six boards, four v2.4 and two v2.5.1, with an image built
   from v2.62.1 plus this change. Each board lists the upstream switch and its
   port as the neighbour on `ge0`, and a UniFi controller shows the boards in
-  its console.
+  its console. Written by David Flemström
+  ([@dflemstr](https://github.com/dflemstr),
+  [#258](https://github.com/excavador-turing/BMC-Firmware/pull/258)).
+
+## [v2.66.0] — 2026-12-24
+
+**A smaller kernel, without the parts this board never used.** The update file is
+31.3 MB, 1.9 MB less than v2.65.0. The work is Daniel Steinhauf's
+([@danste22](https://github.com/danste22)); thank you.
+
+Pins are those of v2.65.0: bmcd 2.55.0, tpi 3.1.1 and BMC-UI 4.11.0. Linux
+6.18.67 and Buildroot 2025.02.20 are the same versions, but the kernel is built
+with a different configuration.
+
+Tested by us on two v2.5.2 boards, updated from v2.65.0: the image passed every
+check of the promotion gate, and all eight nodes kept running. On one of them we
+also made the board refuse the new image, and it went back to v2.65.0 by itself;
+restarted through U-Boot; and wrote to the eMMC of an RK1 over USB and read the
+same data back. **We did not test this firmware on a v2.4 board, and we did not
+flash a complete image to a module with it.**
+
+### Before you update
+
+- **On a v2.4 board, wait, or shut the nodes down cleanly first.** The update
+  starts the new kernel from the running one (kexec). That works on our v2.5.2
+  boards. If it fails, the board restarts through U-Boot, and a v2.4 then cuts the
+  power of its nodes.
+- **The BMC can no longer use swap, load a kernel module, open an IPv6 tunnel
+  (SIT included), or use a USB keyboard or mouse.** IPv6 itself and the serial
+  console stay. If a script of yours on the board runs `swapon` or `modprobe`,
+  it will stop working. Mounting an NFS or CIFS (SMB) share did not work
+  before either.
 
 ### Changed
 
