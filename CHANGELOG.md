@@ -13,6 +13,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+**The board tells your switch what it is, and a v2.5 board that hangs restarts by
+itself.** LLDP is the work of David Flemström
+([@dflemstr](https://github.com/dflemstr)); thank you.
+
+The update file is 31.9 MB, 0.6 MB more than v2.66.0. bmcd 2.55.0, BMC-UI 4.11.0,
+Linux 6.18.67 and Buildroot 2025.02.20 are unchanged. tpi is still 3.1.1; its pin
+moved to a commit that changes only its workflows and texts.
+
+Tested by us on two v2.5.2 boards, one updated from v2.66.0 and one from a test
+build of this release: the image passed every check of the promotion gate, and all
+eight nodes kept running. With a test build we also crashed the kernel of one board
+on purpose: the watchdog reset the board, SSH answered again after 38 seconds, and
+its four nodes kept running. **We did not test this
+firmware on a v2.4 board.** An earlier build of the LLDP change ran on four v2.4
+boards of its author; the watchdog has not run on a v2.4 at all.
+
+### Before you update
+
+- **On a v2.4 board, shut the nodes down cleanly first if you can.** The update
+  starts the new kernel from the running one (kexec), so the nodes keep their
+  power. It did so on our v2.5.2 boards, and on the v2.4 board of
+  [@logic](https://github.com/logic), who went from v2.62.0 to v2.66.0
+  ([#199](https://github.com/excavador-turing/BMC-Firmware/issues/199)). If it
+  fails, the board restarts through U-Boot, and a v2.4 then cuts the power of its
+  nodes.
+- **A node that runs an LLDP daemon now sees the board as its neighbour**, not
+  the switch upstream. The entry below says how to get the old behaviour back.
+- **On a v2.5 board the watchdog is on after the update.** `WATCHDOG=off` in
+  `/etc/default/watchdog` switches it off.
+
 ### Added
 
 - **The board speaks LLDP on every switch port.** LLDP (IEEE 802.1AB) is the
