@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Components
+
+- **bmcd 2.54.0**, from 2.53.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.54.0/CHANGELOG.md)).
+- **tpi 3.1.0**, from 3.0.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.1.0/CHANGELOG.md)).
+- **BMC-UI 4.11.0**, from 4.10.1 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.11.0/CHANGELOG.md)).
+
 ## [v2.63.0] — 2026-12-24
 
 **Fixes, most of them from the community.** A metrics scrape no longer reads the
