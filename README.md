@@ -71,7 +71,7 @@ hive.6 and moved up to "Running now" with its evidence.*
 
 | planned | why |
 |---|---|
-| **Hardware watchdog + boot counter** so a tentative image that *hangs* rolls back by itself | The health gate above only helps an image that boots far enough to run it. An image that hangs earlier still means a trip to the rack. Must be proven from an SD boot with a console before it ships in a `.tpu` |
+| **A watchdog and boot counter from U-Boot on**, so a tentative image that hangs *before* `S03watchdog` also rolls back by itself | The [hardware watchdog](#the-hardware-watchdog) runs only once the init scripts have started it. Must be proven from an SD boot with a console before it ships in a `.tpu` |
 | **Node-aware USB flashing** | `tpi flash -n N` writes to whichever module enumerates first; with more than one in maskrom it reports success while writing nothing, or writes the wrong module |
 | **Remote syslog and an audit line per mutating API call** | Logs live in tmpfs and die at reboot, and a power-off from the web UI, from `tpi`, and over the API all look identical |
 | **Key-only SSH and a forced password change** | The board ships with a vendor default password and password authentication enabled |
@@ -271,11 +271,36 @@ The flag is in `/run`, so it covers that one reboot only. The reboot is a real
 reset: on a v2.4 board the board power-cycles the compute modules, and U-Boot
 runs and can boot from the SD card.
 
+### The hardware watchdog
+
+The T113 can reset itself when nothing writes to `/dev/watchdog` for 16 seconds.
+`S03watchdog` does that writing, so a kernel panic or a hard hang of the BMC ends
+in a restart instead of a trip to the rack.
+
+| board | default | why |
+|---|---|---|
+| v2.5 | on | the nodes keep their power through the reset |
+| v2.4 | off | the reset cuts the power of all four nodes |
+
+To choose for yourself, write one line and restart the script. The file is kept
+across firmware updates:
+
+```sh
+echo WATCHDOG=on > /etc/default/watchdog     # or off, or auto
+/etc/init.d/S03watchdog restart
+/etc/init.d/S03watchdog status
+```
+
+It does not notice a single service that died, and it does not cover the first
+seconds of a boot or the last ones of a shutdown.
+
 ### When the board is genuinely stuck
 
 A tentative image that *hangs* before reaching `S99postupdate` is not covered
-by the gate — that is what the watchdog in the Plan section is for. Cut power:
-promotion never happened, so the board comes back on the previous image. Note
+by the gate. On a v2.5 board the [hardware watchdog](#the-hardware-watchdog)
+resets it within 16 seconds, once `S03watchdog` has run. Otherwise, cut power.
+Either way promotion never happened, so the board comes back on the previous
+image. Note
 that this hard-cuts the compute modules, which a normal firmware update does
 not on a v2.5 board, nor on a v2.4 board whose update reboots are kexecs (see
 [Reboots](#reboots)).

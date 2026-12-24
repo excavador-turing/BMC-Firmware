@@ -42,7 +42,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   runs an LLDP daemon now has the board as its neighbour, not the upstream
   switch.** To get the old pass-through back, have `br0` forward LLDP in
   software: `ip link set dev br0 type bridge group_fwd_mask 0x4000`, and stop
-  lldpd (`/etc/init.d/S60lldpd stop`) so the board does not also answer.
+  lldpd so the board does not also answer.
+
+  To switch LLDP off for good, also across updates:
+
+      /etc/init.d/S60lldpd stop
+      echo 'exit 0' > /etc/default/lldpd
 
   The code that reads frames from the network does not run as root: lldpd is
   built with privilege separation, which Buildroot leaves out, and that part of
@@ -54,6 +59,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   its console. Written by David Flemström
   ([@dflemstr](https://github.com/dflemstr),
   [#258](https://github.com/excavador-turing/BMC-Firmware/pull/258)).
+
+- **A v2.5 board that hangs now restarts by itself**
+  ([#189](https://github.com/excavador-turing/BMC-Firmware/issues/189)). The new
+  `S03watchdog` feeds the T113's hardware watchdog. When a kernel panic or a hard
+  hang stops it for 16 seconds, the chip resets the board; before, the board
+  stayed dead until someone cut its power. The nodes of a v2.5 board keep running
+  through the reset.
+
+  **On a v2.4 board it is off**, because there the reset cuts the power of all
+  four nodes. `WATCHDOG=on` in `/etc/default/watchdog` switches it on, and
+  `WATCHDOG=off` switches it off on a v2.5; the file is kept across updates.
+
+  It also covers a new image on trial: if that hangs after `S03watchdog` and
+  before the promotion gate has judged it, the reset returns the board to the
+  previous image. It does not notice a single service that died.
 
 ## [v2.66.0] — 2026-12-24
 
