@@ -261,4 +261,13 @@ if [ $# -lt 1 ] || [ $# -gt 2 ]; then
 	exit 2
 fi
 
+# Before the lock, the volumes and nextboot are touched. `osupdate --help` used
+# to stage an empty image: ubiupdatevol took the word as its own option, printed
+# its help and exited 0.
+if [ ! -f "$1" ] || [ ! -s "$1" ]; then
+	echo "osupdate: $1 is not a file with an image in it" >&2
+	echo "usage: osupdate IMAGE [NOTE]" >&2
+	exit 2
+fi
+
 perform_update "$@"

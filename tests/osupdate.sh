@@ -260,6 +260,14 @@ reset
 status=$(run)
 [ "$status" -eq 2 ] && [ ! -s "$trace" ] && ok "exit 2, nothing ran" || bad "status $status"
 
+echo "13. an argument that is not an image is refused, and touches nothing"
+: > "$work/empty"
+for arg in --help "$work/does-not-exist" "$work/empty" "$work"; do
+	reset
+	status=$(run "$arg")
+	[ "$status" -eq 2 ] && [ ! -s "$trace" ] && ok "$(basename -- "$arg"): exit 2, nothing ran" || bad "$arg: status $status, $(cat "$trace")"
+done
+
 echo
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
