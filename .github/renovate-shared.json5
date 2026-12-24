@@ -4,6 +4,11 @@
 // branch of BMC-Firmware and says which package managers it uses. A change here
 // reaches all five.
 //
+// INSTALL THE APP WITH "Only select repositories". Four of the five are forks,
+// and with "All repositories" the hosted Renovate skips forks. It says so
+// nowhere but in its log, and `forkProcessing` in a .json5 file does not help:
+// for that one setting it reads renovate.json only.
+//
 // Check a change with:  npx --package renovate -- renovate-config-validator <file>
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
@@ -53,15 +58,18 @@
       groupName: "weekly updates",
     },
     {
-      description: "A major update needs reading: it waits on the dependency dashboard until a person ticks it",
+      description: [
+        "A major update needs reading: a pull request of its own, with the label `major`. Not",
+        "held back on the dependency dashboard, because the dashboard is an issue, and bmcd, tpi",
+        "and BMC-UI have issues switched off: an update waiting there would wait unseen.",
+      ],
       matchUpdateTypes: ["major"],
-      dependencyDashboardApproval: true,
+      addLabels: ["major"],
     },
     {
       description: "GitHub Actions, all of them together, major versions too: CI on the pull request runs them",
       matchManagers: ["github-actions"],
       groupName: "GitHub Actions",
-      dependencyDashboardApproval: false,
     },
     {
       description: [
