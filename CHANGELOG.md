@@ -15,6 +15,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **SSH keys can be managed without editing a file on the board.** The Security page
+  has an "SSH keys" card, and `tpi` has `tpi ssh-key list`, `add` and `remove`. A
+  key in the list logs in as `root`. Lines that you wrote by hand into
+  `/root/.ssh/authorized_keys` stay as they are. A key type that the board's SSH
+  server would refuse is refused at once, with the reason. While the factory
+  password is still set, the board takes no key over the network: change the
+  password first.
 - **`tpi` on the board has three new commands that only read**: `tpi firmware slots`
   (what runs, and what a rollback goes back to), `tpi nodes` (names, and how long
   each node has been powered on) and `tpi eth status` (link and speed of every
@@ -27,8 +34,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Components
 
-- **tpi 3.2.0**, from 3.1.1 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.2.0/CHANGELOG.md)).
-- **BMC-UI 4.12.0**, from 4.11.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.12.0/CHANGELOG.md)).
+- **tpi 3.3.0**, from 3.1.1 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.3.0/CHANGELOG.md)).
+- **BMC-UI 4.13.0**, from 4.11.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.13.0/CHANGELOG.md)).
+- **bmcd 2.56.0**, from 2.55.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.56.0/CHANGELOG.md)).
 
 ## [v2.67.1] — 2026-12-25
 
