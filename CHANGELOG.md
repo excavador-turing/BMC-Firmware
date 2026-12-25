@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+Thank you, Adrian Berger ([@adberger](https://github.com/adberger)), for finding
+why the clock of a v2.4 board runs slow, and for the fix
+([#267](https://github.com/excavador-turing/BMC-Firmware/pull/267)).
+
 ### Fixed
 
 - **An update is refused when there is not enough memory to hold the image.** It
@@ -20,7 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   for the download. If memory was already short, the update could use up the rest:
   every service stopped while the board still answered ping. Now `tpi-selfupdate`
   stops before the download and says how much memory it needs and how much is
-  available. Restart the BMC, or insert an SD card.
+  available. Restart the BMC, or insert an SD card. The daemon now does the same
+  for an image that you upload or give as a URL.
 - **LLDP announces the short host name of the board, whatever the DNS says.** A
   board that the DNS knew announced its full name (`bmc-1.example.lan`), and one
   that it did not know logged "unable to get system name" again and again. A
@@ -34,6 +39,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   board we measured, because the chip took it from its internal oscillator, so each
   restart left the board seconds behind until NTP corrected it. It now comes from
   the 24 MHz crystal. After a power loss a v2.4 board still waits for NTP.
+
+### Components
+
+- **bmcd 2.55.1**, from 2.55.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.55.1/CHANGELOG.md)).
 
 ## [v2.67.0] — 2026-12-25
 
