@@ -24,6 +24,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   every next boot had to recover it (`UBIFS (ubi0:2): recovery needed` in
   `dmesg`). No data was lost, because everything was written out first. The first
   boot into this release still shows the line: the old firmware does that shutdown.
+- **The clock of a v2.4 board keeps time across a restart.** It ran 22 % slow on the
+  board we measured, because the chip took it from its internal oscillator, so each
+  restart left the board seconds behind until NTP corrected it. It now comes from
+  the 24 MHz crystal. After a power loss a v2.4 board still waits for NTP.
 
 ## [v2.67.0] — 2026-12-25
 
