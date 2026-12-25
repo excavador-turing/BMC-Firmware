@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.67.0] — 2026-12-25
+
 **The board tells your switch what it is, and a v2.5 board that hangs restarts by
 itself.** LLDP is the work of David Flemström
 ([@dflemstr](https://github.com/dflemstr)); thank you.
