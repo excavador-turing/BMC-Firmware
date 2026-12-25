@@ -35,6 +35,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   restart left the board seconds behind until NTP corrected it. It now comes from
   the 24 MHz crystal. After a power loss a v2.4 board still waits for NTP.
 
+### Components
+
+- **bmcd 2.55.1**, from 2.55.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.55.1/CHANGELOG.md)).
+
 ## [v2.67.0] — 2026-12-25
 
 **The board tells your switch what it is, and a v2.5 board that hangs restarts by
