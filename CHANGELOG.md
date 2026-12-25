@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Components
+
+- **tpi 3.2.0**, from 3.1.1 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.2.0/CHANGELOG.md)).
+- **BMC-UI 4.12.0**, from 4.11.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.12.0/CHANGELOG.md)).
+
 ## [v2.67.1] — 2026-12-25
 
 **A v2.4 board keeps its clock across a restart, and an update that does not fit in
