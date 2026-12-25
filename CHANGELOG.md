@@ -15,6 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **An update is refused when there is not enough memory to hold the image.** It
+  matters on a v2.4 board without an SD card, which has no other place than RAM
+  for the download. If memory was already short, the update could use up the rest:
+  every service stopped while the board still answered ping. Now `tpi-selfupdate`
+  stops before the download and says how much memory it needs and how much is
+  available. Restart the BMC, or insert an SD card.
 - **LLDP announces the short host name of the board, whatever the DNS says.** A
   board that the DNS knew announced its full name (`bmc-1.example.lan`), and one
   that it did not know logged "unable to get system name" again and again. A
