@@ -13,6 +13,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`tpi` on the board has three new commands that only read**: `tpi firmware slots`
+  (what runs, and what a rollback goes back to), `tpi nodes` (names, and how long
+  each node has been powered on) and `tpi eth status` (link and speed of every
+  switch port).
+
+### Fixed
+
+- **The fleet page says when a board still has its factory password**, and leads to
+  the form that changes it. Before, it said that the board did not answer.
+
 ### Components
 
 - **tpi 3.2.0**, from 3.1.1 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.2.0/CHANGELOG.md)).
