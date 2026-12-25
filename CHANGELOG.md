@@ -15,6 +15,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **SSH keys can be managed without editing a file on the board.** The Security page
+  has an "SSH keys" card, and `tpi` has `tpi ssh-key list`, `add` and `remove`. A
+  key in the list logs in as `root`. Lines that you wrote by hand into
+  `/root/.ssh/authorized_keys` stay as they are. A key type that the board's SSH
+  server would refuse is refused at once, with the reason. While the factory
+  password is still set, the board takes no key over the network: change the
+  password first.
 - **`tpi` on the board has three new commands that only read**: `tpi firmware slots`
   (what runs, and what a rollback goes back to), `tpi nodes` (names, and how long
   each node has been powered on) and `tpi eth status` (link and speed of every
