@@ -550,6 +550,25 @@
 	status = "okay";
 };
 
+#ifndef IS_UBOOT
+/*
+ * The SoC clock runs from an internal RC oscillator that is up to 30 % off. The
+ * 32.768 kHz crystal in the schematic does not run on a v2.4 board, so take the
+ * 24 MHz crystal, divided.
+ *
+ * Both numbers come from the driver's private header,
+ * drivers/clk/sunxi-ng/ccu-sun6i-rtc.h; the binding has no names for them.
+ * Check them at each kernel update.
+ */
+#define CLK_OSC24M_32K	5
+#define CLK_RTC_32K	6
+
+&rtc {
+	assigned-clocks = <&rtc CLK_RTC_32K>;
+	assigned-clock-parents = <&rtc CLK_OSC24M_32K>;
+};
+#endif
+
 /*
  * No panel on this BMC. These overrides are for the kernel DTB in the FIT.
  * U-Boot preprocesses this file with __ASSEMBLY__ set, so they stay out of
