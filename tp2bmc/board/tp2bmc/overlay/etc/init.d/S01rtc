@@ -5,13 +5,17 @@
 # The Linux device tree aliases that chip to rtc0 and the SoC clock to rtc1.
 # U-Boot's device tree does the opposite, and a board that booted the wrong
 # tree would otherwise sit at 1970 until chrony heard from the network. This
-# matches the chip by name, so it never hardcodes rtc1. A v2.4 board has no
-# PCF8563 and there is nothing to do.
+# matches the chip by name, so it never hardcodes rtc1.
 #
 # The kernel also reads rtc0 at boot and writes the disciplined time back
 # there (HCTOSYS / SYSTOHC). When this chip is rtc0, that is the same clock.
 # When it is not, hwclock writes the disciplined time back to the chip once
 # chrony has an answer.
+#
+# A v2.4 board has no PCF8563, only the clock inside the SoC. Its oscillator
+# is slow (by 24% on one measured board) and the kernel writes it only every
+# 11 minutes, so after a restart the board was up to 160 s behind. `stop`
+# writes it once more, just before the restart.
 
 # Overridable only so tests/rtc-boot.sh can run this without a board.
 SYS_RTC=${SYS_RTC:-/sys/class/rtc}
@@ -34,6 +38,20 @@ battery() {
 		name=$(cat "$rtc/name" 2>/dev/null || true)
 		case "$name" in
 		*pcf8563*|*PCF8563*)
+			basename "$rtc"
+			return 0
+			;;
+		esac
+	done
+	return 1
+}
+
+soc_clock() {
+	for rtc in "$SYS_RTC"/rtc*; do
+		[ -r "$rtc/name" ] || continue
+		name=$(cat "$rtc/name" 2>/dev/null || true)
+		case "$name" in
+		sun6i-rtc*)
 			basename "$rtc"
 			return 0
 			;;
@@ -70,6 +88,20 @@ start|"")
 	fi
 	;;
 stop)
+	# The kernel keeps a PCF8563 right by itself. A board that never reached
+	# NTP must not overwrite its good battery time here.
+	battery >/dev/null && exit 0
+	node=$(soc_clock) || exit 0
+	now=$("$DATE_BIN" -u +%s 2>/dev/null || true)
+	case "$now" in
+	''|*[!0-9]*) now=0 ;;
+	esac
+	# A board that sits at 1970 keeps what its clock has. A failed write must
+	# not fail the shutdown.
+	if [ "$now" -ge "$OLDEST" ] && [ "$now" -le "$NEWEST" ]; then
+		"$HWCLOCK_BIN" --utc --systohc --rtc "/dev/$node" >/dev/null 2>&1 || true
+	fi
+	exit 0
 	;;
 restart|reload)
 	"$0" start

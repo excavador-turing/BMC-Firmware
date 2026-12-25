@@ -1,11 +1,13 @@
 #!/bin/sh
 #
-# Reading the battery-backed clock at boot: /etc/init.d/S01rtc.
+# The board's hardware clocks: /etc/init.d/S01rtc.
 #
 # It runs as root on every boot, before the network and before S94bmcd issues
-# the board's certificate, so what matters is what it does NOT do: nothing on a
-# v2.4 board, which has no such chip, and no kernel clock set from a chip that
-# lost its battery or holds an impossible date.
+# the board's certificate, so what matters is what it does NOT do: nothing at
+# boot on a v2.4 board, which has no battery chip, and no kernel clock set from
+# a chip that lost its battery or holds an impossible date.
+#
+# At shutdown it writes the SoC clock of a v2.4 board, and only of that board.
 #
 # A scratch /sys/class/rtc; stubs of date, hwclock and chronyc.
 #
@@ -26,13 +28,16 @@ bin="$work/bin"
 trace="$work/trace"
 mkdir -p "$bin"
 
+# `date -u +%s` answers STUB_NOW; every other call is traced.
 cat > "$bin/date" <<'STUB'
 #!/bin/sh
+[ "$*" = '-u +%s' ] && { echo "$STUB_NOW"; exit 0; }
 echo "date $*" >> "$STUB_TRACE"
 STUB
 cat > "$bin/hwclock" <<'STUB'
 #!/bin/sh
 echo "hwclock $*" >> "$STUB_TRACE"
+[ -z "$STUB_HWCLOCK_FAIL" ] || { echo 'hwclock: cannot open' >&2; exit 1; }
 STUB
 # Not synchronised for the first STUB_UNSYNCED calls, then synchronised.
 cat > "$bin/chronyc" <<'STUB'
@@ -47,6 +52,7 @@ STUB
 chmod +x "$bin"/*
 
 export SYS_RTC="$work/rtc" STUB_TRACE="$trace" STUB_UNSYNCED=0 SYNC_SLEEP=0
+export STUB_NOW=0 STUB_HWCLOCK_FAIL=''
 export DATE_BIN="$bin/date" HWCLOCK_BIN="$bin/hwclock" CHRONYC_BIN="$bin/chronyc"
 
 # chip N NAME [SECONDS]: without SECONDS the time cannot be read, as when the
@@ -61,6 +67,8 @@ reset() {
 	mkdir -p "$SYS_RTC"
 	: > "$trace"
 	STUB_UNSYNCED=0
+	STUB_NOW=0
+	STUB_HWCLOCK_FAIL=''
 }
 # Sourced, so the script runs in the shell this suite runs in. The write-back is
 # a background process; it inherits fd 3, so cat ends only when it is done.
@@ -80,7 +88,7 @@ is() {
 		bad "$1: trace '$(cat "$trace")', output '$(cat "$work/out")'"
 	fi
 }
-BATTERY='rtc-pcf8563 2-0051'
+BATTERY='rtc-pcf8563 0-0051'
 SOC='sun6i-rtc 7090000.rtc'
 # 2026-12-19 01:02:51 UTC
 GOOD=1797642171
@@ -123,6 +131,46 @@ is 'waits until chrony is synchronised, then writes once' 'hwclock --utc --systo
 [ "$(wc -l < "$trace.chronyc")" -eq 4 ] && ok 'asked chrony 4 times' || bad "asked chrony $(wc -l < "$trace.chronyc") times"
 reset; chip 0 "$SOC" 5; chip 1 "$BATTERY"; STUB_UNSYNCED=1000
 is 'never synchronised: gives up, the chip is not written' ''
+
+# halts DESCRIPTION EXPECTED: `stop` exits 0, prints nothing, and the trace is
+# exactly EXPECTED.
+halts() {
+	(
+		set -- stop
+		# shellcheck source=/dev/null
+		. "$SCRIPT"
+	) > "$work/out" 2>&1
+	rc=$?
+	if [ "$rc" -eq 0 ] && [ "$(cat "$trace")" = "$2" ] && [ ! -s "$work/out" ]; then
+		ok "$1"
+	else
+		bad "$1: exit $rc, trace '$(cat "$trace")', output '$(cat "$work/out")'"
+	fi
+}
+WRITE0='hwclock --utc --systohc --rtc /dev/rtc0'
+
+echo "4. shutdown: the SoC clock of a board without a battery chip"
+reset; chip 0 "$SOC"; STUB_NOW=$GOOD
+halts 'v2.4: the kernel time is written to the SoC clock' "$WRITE0"
+reset; chip 0 'rtc-other 1-0068'; chip 1 "$SOC"; STUB_NOW=$GOOD
+halts 'found by name, not by number' 'hwclock --utc --systohc --rtc /dev/rtc1'
+reset; chip 0 "$BATTERY" "$GOOD"; chip 1 "$SOC"; STUB_NOW=$GOOD
+halts 'v2.5: nothing is written' ''
+reset; chip 0 "$SOC"; chip 1 "$BATTERY"; STUB_NOW=$GOOD
+halts 'battery chip is rtc1: nothing is written' ''
+reset; STUB_NOW=$GOOD
+halts 'no RTC at all: nothing is done' ''
+reset; chip 0 "$SOC"; STUB_NOW=100
+halts 'a board at 1970: not written' ''
+reset; chip 0 "$SOC"; STUB_NOW=2147483648
+halts 'past 2038-01-19: not written' ''
+reset; chip 0 "$SOC"; STUB_NOW=''
+halts 'date gives nothing: not written' ''
+reset; chip 0 "$SOC"; STUB_NOW=$GOOD; STUB_HWCLOCK_FAIL=1
+halts 'hwclock fails: still exit 0' "$WRITE0"
+reset; chip 0 "$SOC"; STUB_NOW=$GOOD; HWCLOCK_BIN="$bin/missing"
+halts 'no hwclock: still exit 0' ''
+HWCLOCK_BIN="$bin/hwclock"
 
 echo
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"

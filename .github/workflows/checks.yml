@@ -300,14 +300,17 @@ jobs:
           done
           cp /tmp/osunstage.orig "$osunstage"
 
-          # The battery-backed clock at boot. Each mutation believes a time the
-          # chip cannot be trusted with, or skips the write-back.
+          # The hardware clocks. Each mutation believes a time the chip cannot
+          # be trusted with, skips the write-back, or writes the wrong clock at
+          # shutdown.
           rtc=tp2bmc/board/tp2bmc/overlay/etc/init.d/S01rtc
           cp "$rtc" /tmp/rtc.orig
           trap 'cp /tmp/gate.orig "$gate"; cp /tmp/updater.orig "$updater"; cp /tmp/stager.orig "$stager"; cp /tmp/osupdate.orig "$osupdate"; cp /tmp/kexec.orig "$kexec"; cp /tmp/osunstage.orig "$osunstage"; cp /tmp/rtc.orig "$rtc"' EXIT
           for m in 's|\[ "$now" -ge "$OLDEST" \] && ||' \
                    's| && \[ "$now" -le "$NEWEST" \]||' \
                    's|\*pcf8563\*|*|' \
+                   's|^\tbattery >/dev/null && exit 0$|\ttrue|' \
+                   's|sun6i-rtc\*)|*)|' \
                    's|\[ "$node" != rtc0 \] && ||' \
                    's|^\t\t\t\t"$CHRONYC_BIN" tracking.*$|\t\t\t\ttrue|'; do
             cp /tmp/rtc.orig "$rtc"
