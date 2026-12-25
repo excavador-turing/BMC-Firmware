@@ -13,6 +13,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **LLDP announces the short host name of the board, whatever the DNS says.** A
+  board that the DNS knew announced its full name (`bmc-1.example.lan`), and one
+  that it did not know logged "unable to get system name" again and again. A
+  changed host name is still announced without a restart. To announce another
+  name, put `configure system hostname <name>` in a file in `/etc/lldpd.d/`.
+
 ## [v2.67.0] — 2026-12-25
 
 **The board tells your switch what it is, and a v2.5 board that hangs restarts by
