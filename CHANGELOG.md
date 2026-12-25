@@ -17,6 +17,13 @@ Thank you, Adrian Berger ([@adberger](https://github.com/adberger)), for finding
 why the clock of a v2.4 board runs slow, and for the fix
 ([#267](https://github.com/excavador-turing/BMC-Firmware/pull/267)).
 
+### Added
+
+- **Switch traffic counters and port QoS on the RTL8370MB.** The driver
+  exposes timestamped byte counters and a timed trial for rate limits and
+  priorities. At boot, the board restores the last confirmed six-port policy
+  from `/etc/tp2/qos.conf`.
+
 ### Fixed
 
 - **An update is refused when there is not enough memory to hold the image.** It

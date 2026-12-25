@@ -3,7 +3,8 @@
 # No eval, and no retry of a partial or unrecognised transaction.
 set -eu
 [ "${1:-}" = start ] || exit 0
-dev=/sys/bus/platform/devices/switch@smi/tp2_qos
+dev=/sys/bus/platform/devices/ethernet-switch/tp2_qos
+[ -e "$dev" ] || dev=/sys/bus/platform/devices/switch@smi/tp2_qos
 file=/etc/tp2/qos.conf
 [ -s "$file" ] && [ -w "$dev" ] || exit 0
 [ "$(wc -c < "$file")" -lt 256 ] || exit 1
