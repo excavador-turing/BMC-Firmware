@@ -82,6 +82,11 @@ BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
 BR2_LINUX_KERNEL_NEEDS_HOST_LIBELF=y
 BR2_KERNEL_HEADERS_AS_KERNEL=y
 
+# Our patches to Buildroot packages, one directory per package. Not
+# tp2bmc/patches: Buildroot would also find the kernel patches there and apply
+# them a second time.
+BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_TP2BMC_PATH)/package-patches"
+
 # Filesystem
 BR2_TARGET_ROOTFS_EROFS=y
 BR2_TARGET_ROOTFS_EROFS_LZ4HC=y
@@ -162,7 +167,8 @@ BR2_PACKAGE_LIBUBOOTENV=y
 # extensions. The vendor protocols, LLDP-MED and custom TLVs are parsers of
 # frames from the network that nothing here needs. Each is default-y, so each is
 # set not set. Privilege separation is switched on in external.mk.
-# Configuration: overlay/etc/lldpd.d/tp2bmc.conf.
+# Configuration: overlay/etc/lldpd.d/tp2bmc.conf. Patch (the announced name):
+# package-patches/lldpd/.
 BR2_PACKAGE_LLDPD=y
 # BR2_PACKAGE_LLDPD_CDP is not set
 # BR2_PACKAGE_LLDPD_FDP is not set
