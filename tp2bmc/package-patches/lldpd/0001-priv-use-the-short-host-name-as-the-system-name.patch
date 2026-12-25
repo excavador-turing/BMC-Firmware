@@ -1,0 +1,49 @@
+From: excavador-turing <noreply@example.com>
+Subject: [PATCH] priv: use the short host name as the system name
+
+lldpd takes its default system name from getaddrinfo(nodename,
+AI_CANONNAME). The name on the wire then depends on the DNS: a board that
+the DNS knows announces bmc-1.example.lan, and one that it does not know
+announces bmc-2 and logs "unable to get system name" at every retry.
+
+Take the node name of uname(2), cut at the first dot, and do not ask the
+DNS. It is still read at run time, so a new host name is announced without
+a restart.
+
+"configure system hostname ." is not a way to get this: lldpcli expands
+the dot once, so the name would stay the one of the time lldpd started.
+
+---
+ src/daemon/priv.c | 19 +++----------------
+ 1 file changed, 3 insertions(+), 16 deletions(-)
+
+--- a/src/daemon/priv.c
++++ b/src/daemon/priv.c
+@@ -217,24 +217,11 @@
+ asroot_gethostname()
+ {
+ 	struct utsname un;
+-	struct addrinfo hints = { .ai_flags = AI_CANONNAME };
+-	struct addrinfo *res;
+ 	int len;
+ 	if (uname(&un) < 0) fatal("privsep", "failed to get system information");
+-	if (getaddrinfo(un.nodename, NULL, &hints, &res) != 0) {
+-		log_info("privsep", "unable to get system name");
+-#ifdef HAVE_RES_INIT
+-		res_init();
+-#endif
+-		len = strlen(un.nodename);
+-		must_write(PRIV_PRIVILEGED, &len, sizeof(int));
+-		must_write(PRIV_PRIVILEGED, un.nodename, len);
+-	} else {
+-		len = strlen(res->ai_canonname);
+-		must_write(PRIV_PRIVILEGED, &len, sizeof(int));
+-		must_write(PRIV_PRIVILEGED, res->ai_canonname, len);
+-		freeaddrinfo(res);
+-	}
++	len = strcspn(un.nodename, ".");
++	must_write(PRIV_PRIVILEGED, &len, sizeof(int));
++	must_write(PRIV_PRIVILEGED, un.nodename, len);
+ }
+
+ static void

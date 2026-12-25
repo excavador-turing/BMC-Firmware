@@ -683,6 +683,20 @@ else
 	skip "G6 no bond0 802.3ad — uplink hairpin test N/A (flat br0 uses ge0/ge1 on bridge)"
 fi
 
+# G7: the LLDP system name is the short host name, whatever the DNS says.
+# lldpd reads it every 30 s, so allow for that right after a rename.
+if command -v lldpcli >/dev/null 2>&1; then
+	lldp_name=$(lldpcli -f keyvalue show chassis 2>/dev/null | sed -n 's/^local-chassis\.chassis\.name=//p')
+	short_name=$(uname -n | cut -d. -f1)
+	if [ -n "$lldp_name" ] && [ "$lldp_name" = "$short_name" ]; then
+		pass "G7 LLDP system name is the short host name ($lldp_name)"
+	else
+		fail "G7 LLDP system name is '${lldp_name}', expected '${short_name}'"
+	fi
+else
+	skip "G7 lldpcli missing"
+fi
+
 # --- H: USB ---
 section "H — USB gadget / routing"
 board_model=$(cat /sys/firmware/devicetree/base/model 2>/dev/null | tr -d '\0')
