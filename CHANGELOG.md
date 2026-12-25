@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.67.1] — 2026-12-25
+
 **A v2.4 board keeps its clock across a restart, and an update that does not fit in
 memory is refused.** Adrian Berger ([@adberger](https://github.com/adberger)) found
 why the clock of a v2.4 board runs slow, and wrote the fix
