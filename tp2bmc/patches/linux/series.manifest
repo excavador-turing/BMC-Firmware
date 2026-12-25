@@ -32,6 +32,7 @@ net-dsa/0016-net-dsa-rtl8365mb-LAG-PHY-autoneg-kick.patch
 net-dsa/0017-net-dsa-rtl8365mb-key-FDB-entries-with-the-VLAN-s-le.patch
 net-dsa/0018-net-dsa-rtl8365mb-trap-BPDUs-to-the-CPU.patch
 net-dsa/0019-net-dsa-rtl8365mb-trap-LLDP-to-the-CPU.patch
+net-dsa/0020-net-dsa-rtl8365mb-add-TP2-port-QoS-and-octet-sampling.patch
 tp2/gpio/0001-gpio-aggregator-Add-turing-pi2-nodes-compatible.patch
 tp2/power/0001-regulator-fixed-add-preserve-boot-state-DT-property.patch
 tp2/power/0002-gpio-latch-persist-shadow-in-SoC-SRAM-across-warm-re.patch
