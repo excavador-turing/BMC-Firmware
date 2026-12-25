@@ -13,9 +13,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-Thank you, Adrian Berger ([@adberger](https://github.com/adberger)), for finding
-why the clock of a v2.4 board runs slow, and for the fix
-([#267](https://github.com/excavador-turing/BMC-Firmware/pull/267)).
+**A v2.4 board keeps its clock across a restart, and an update that does not fit in
+memory is refused.** Adrian Berger ([@adberger](https://github.com/adberger)) found
+why the clock of a v2.4 board runs slow, and wrote the fix
+([#267](https://github.com/excavador-turing/BMC-Firmware/pull/267)). Thank you.
+
+The update file is 31.9 MB, the same as v2.67.0. BMC-UI 4.11.0, tpi 3.1.1, Linux
+6.18.67 and Buildroot 2025.02.20 are unchanged.
+
+Tested by us on two v2.5.2 boards, both updated from v2.67.0: the image passed every
+check of the promotion gate, all eight nodes kept their power, and the clock ran
+from the crystal and kept time. We did not see an update being refused on a board:
+ours had enough memory. **We did not test this firmware on a v2.4 board.** The author
+of the clock fix measured it on a v2.4 with v2.66.0, not with this image.
+
+### Before you update
+
+- **On a v2.4 board, shut the nodes down cleanly first if you can.** If the restart
+  into the new kernel fails, the board restarts through U-Boot, and a v2.4 then cuts
+  the power of its nodes.
+- **The new memory check starts with the update after this one**, because the old
+  version does this update. On a v2.4 board without an SD card, look at `free -m` first:
+  about 50 MB in the column `available` is enough.
 
 ### Fixed
 
