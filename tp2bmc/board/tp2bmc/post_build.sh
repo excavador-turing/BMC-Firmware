@@ -49,20 +49,25 @@ grep -q '^shd0:06:wait:/etc/init.d/rcK$' "$inittab" &&
 	grep -q '^shd2:06:wait:/bin/umount -a -r$' "$inittab" &&
 	grep -q '^reb0:6:wait:/sbin/reboot$' "$inittab" ||
 	{ echo "post_build.sh: inittab has no rcK/umount/reboot entries for the kexec hook" >&2; exit 1; }
-sed -i -e '/^kx[le]:/d' "$inittab"
+#
+# close-storage goes right before umount -a -r, runlevels 0 and 6: without it
+# the persistent storage is not marked clean (see /sbin/close-storage).
+sed -i -e '/^kx[le]:/d' -e '/^shdc:/d' "$inittab"
 sed -i -e '/^shd0:06:wait:\/etc\/init.d\/rcK$/a\
 kxl:6:wait:/sbin/kexec-reboot load' \
 	-e '/^shd2:06:wait:\/bin\/umount -a -r$/i\
-kxe:6:wait:/sbin/kexec-reboot exec' "$inittab"
-order=$(grep -E '^(shd0|kxl|shd1|kxe|shd2|reb0):' "$inittab" | cut -d: -f1 | tr '\n' ' ')
+kxe:6:wait:/sbin/kexec-reboot exec\
+shdc:06:wait:/sbin/close-storage' "$inittab"
+order=$(grep -E '^(shd0|kxl|shd1|kxe|shdc|shd2|reb0):' "$inittab" | cut -d: -f1 | tr '\n' ' ')
 if grep -q '^shd1:06:wait:/sbin/swapoff -a$' "$inittab"; then
-	want="shd0 kxl shd1 kxe shd2 reb0 "
+	want="shd0 kxl shd1 kxe shdc shd2 reb0 "
 else
-	want="shd0 kxl kxe shd2 reb0 "
+	want="shd0 kxl kxe shdc shd2 reb0 "
 fi
 [ "$order" = "$want" ] ||
-	{ echo "post_build.sh: kexec hook out of order in inittab: $order" >&2; exit 1; }
-chmod 755 "${TARGET_DIR}/sbin/kexec-reboot" "${TARGET_DIR}/etc/init.d/S95kexec-status"
+	{ echo "post_build.sh: kexec hook or close-storage out of order in inittab: $order" >&2; exit 1; }
+chmod 755 "${TARGET_DIR}/sbin/kexec-reboot" "${TARGET_DIR}/sbin/close-storage" \
+	"${TARGET_DIR}/etc/init.d/S95kexec-status"
 
 
 # tries to retrieve the official firmware version and print it into

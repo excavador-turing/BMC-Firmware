@@ -54,6 +54,7 @@ jobs:
           dash tests/osunstage.sh
           dash tests/mdev-tpi-msd-symlink.sh
           dash tests/kexec-reboot.sh
+          dash tests/close-storage.sh
           dash tests/build-gate.sh
           dash tests/rtc-boot.sh
           dash tests/watchdog.sh
@@ -68,6 +69,7 @@ jobs:
           busybox ash tests/osunstage.sh
           busybox ash tests/mdev-tpi-msd-symlink.sh
           busybox ash tests/kexec-reboot.sh
+          busybox ash tests/close-storage.sh
           busybox ash tests/build-gate.sh
           busybox ash tests/rtc-boot.sh
           busybox ash tests/watchdog.sh
@@ -258,7 +260,8 @@ jobs:
                    's|^\tkx_detach "$1"$|\ttrue|' \
                    's|\[ "$(cat "$kxl_b/dev" 2> /dev/null)" = "$kxl_dev" \] \|\| continue|true|' \
                    's|\[ "$kxl_cmd" = "$kxl_dev" \] \|\| return 1|true|' \
-                   's|if grep -q "^$kxl_blk " "$BMC_KEXEC_PROC/mounts" 2> /dev/null; then|if false; then|'; do
+                   's|if grep -q "^$kxl_blk " "$BMC_KEXEC_PROC/mounts" 2> /dev/null; then|if false; then|' \
+                   's|^\t"$CLOSE_STORAGE_BIN" \|\| log .*$|\ttrue|'; do
             cp /tmp/kexec.orig "$kexec"
             sed -i "$m" "$kexec"
             if cmp -s /tmp/kexec.orig "$kexec"; then
@@ -272,6 +275,29 @@ jobs:
             fi
           done
           cp /tmp/kexec.orig "$kexec"
+
+          # Closing the storage before a shutdown. Each mutation leaves it not
+          # marked clean, touches a RAM root in safe mode, or hides a failure.
+          close=tp2bmc/board/tp2bmc/overlay/sbin/close-storage
+          cp "$close" /tmp/close.orig
+          for m in 's|^remount_ro /$|:|' \
+                   's|^remount_ro "$CLOSE_STORAGE_MNT"$|:|' \
+                   '/^remount_ro \/$/{h;d};/^remount_ro "$CLOSE_STORAGE_MNT"$/{G}' \
+                   's@ 2> /dev/null || exit 0$@ 2> /dev/null || :@' \
+                   's|report "cannot remount|: "cannot remount|'; do
+            cp /tmp/close.orig "$close"
+            sed -i "$m" "$close"
+            if cmp -s /tmp/close.orig "$close"; then
+              echo "MUTATION DID NOT APPLY: $m"
+              fails=$((fails + 1))
+            elif dash tests/close-storage.sh >/dev/null 2>&1; then
+              echo "NOT CAUGHT: close-storage mutation $m"
+              fails=$((fails + 1))
+            else
+              echo "caught: close-storage mutation $m"
+            fi
+          done
+          cp /tmp/close.orig "$close"
 
           # The cancel guard. A refusal that never fires pulls the staged note
           # from under a gate that is still judging; one that always fires
@@ -431,6 +457,7 @@ jobs:
             tests/osunstage.sh \
             tests/mdev-tpi-msd-symlink.sh \
             tests/kexec-reboot.sh \
+            tests/close-storage.sh \
             tests/rtc-boot.sh \
             tests/watchdog.sh \
             tp2bmc/package/bmcd/generate_self_signedx509.sh \
@@ -448,6 +475,7 @@ jobs:
             tp2bmc/board/tp2bmc/overlay/sbin/stage-gateway-note \
             tp2bmc/board/tp2bmc/overlay/usr/bin/mdev-tpi-msd-symlink \
             tp2bmc/board/tp2bmc/overlay/sbin/kexec-reboot \
+            tp2bmc/board/tp2bmc/overlay/sbin/close-storage \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S95kexec-status
 
   # A firmware release ships the LATEST bmcd, BMC-UI and tpi. Standing rule,
