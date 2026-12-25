@@ -1,0 +1,37 @@
+#!/bin/sh
+#
+# close-storage: make the persistent storage read-only, right before a
+# shutdown's `umount -a -r` (inittab, and /sbin/kexec-reboot exec).
+#
+# "/" is an overlay with its files on /mnt/overlay, and the overlay keeps that
+# file system in use after it is unmounted. It is then never marked clean, and
+# UBIFS has to recover it at the next boot. So "/" goes read-only first, then
+# /mnt/overlay.
+#
+# Never fails a shutdown: a failure is only reported.
+
+# Every path can be overridden, for the tests.
+: "${SYNC_BIN:=sync}"
+: "${MOUNT_BIN:=mount}"
+: "${MOUNTPOINT_BIN:=mountpoint}"
+: "${CLOSE_STORAGE_MNT:=/mnt/overlay}"
+: "${CLOSE_STORAGE_KMSG:=/dev/kmsg}"
+
+# report MSG: one line to /dev/kmsg (the serial console), else to stderr
+report() {
+	{ printf 'close-storage: %s\n' "$*" >> "$CLOSE_STORAGE_KMSG"; } 2> /dev/null ||
+		printf 'close-storage: %s\n' "$*" >&2
+}
+
+remount_ro() {
+	err=$("$MOUNT_BIN" -o remount,ro "$1" 2>&1) ||
+		report "cannot remount $1 read-only: $(printf '%s' "$err" | tr '\n' ' ')"
+}
+
+# safe mode runs from RAM: nothing to close
+"$MOUNTPOINT_BIN" -q "$CLOSE_STORAGE_MNT" 2> /dev/null || exit 0
+
+"$SYNC_BIN" || report "sync failed"
+remount_ro /
+remount_ro "$CLOSE_STORAGE_MNT"
+exit 0

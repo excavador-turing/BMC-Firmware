@@ -58,6 +58,10 @@ cat > "$bin/mount" <<'STUB'
 #!/bin/sh
 echo "mount $*" >> "$STUB_TRACE"
 [ -z "${STUB_MOUNT_FAIL:-}" ] || exit 1
+if [ "$2" = remount,ro ] && [ "$3" = "${STUB_RO_FAIL:-}" ]; then
+	echo "mount: $3 is busy" >&2
+	exit 1
+fi
 case "$1 $2" in
 "-t proc") : > "$4/mounts" ;;
 "-t sysfs") mkdir -p "$4/kernel" ;;
@@ -103,9 +107,11 @@ case "$1" in
 esac
 STUB
 # mountpoint -d DIR: the device of the running root, STUB_ROOTDEV (254:0 by
-# default; "none": not a mount point)
+# default; "none": not a mount point). -q DIR (close-storage): the storage is
+# mounted unless STUB_NO_STORAGE is set
 cat > "$bin/mountpoint" <<'STUB'
 #!/bin/sh
+if [ "$1" = -q ]; then [ -z "${STUB_NO_STORAGE:-}" ]; exit; fi
 d=${STUB_ROOTDEV:-254:0}
 [ "$d" != none ] || exit 1
 echo "$d"
@@ -182,6 +188,11 @@ while [ $# -gt 0 ]; do
 	[ $# -gt 1 ] || echo "dumpimage $1" >> "$STUB_TRACE"
 	shift
 done
+STUB
+# the real close-storage, with the stubs above
+cat > "$bin/close-storage" <<STUB
+#!/bin/sh
+exec sh "$PWD/${CLOSE_STORAGE:-tp2bmc/board/tp2bmc/overlay/sbin/close-storage}"
 STUB
 chmod +x "$bin"/*
 : > "$work/fdt"
@@ -278,6 +289,10 @@ run() {
 	BMC_KEXEC_SYS="$work/sys" \
 	SYNC_BIN="$bin/sync" \
 	UMOUNT_BIN="$bin/umount" \
+	MOUNTPOINT_BIN="$bin/mountpoint" \
+	CLOSE_STORAGE_BIN="$bin/close-storage" \
+	CLOSE_STORAGE_MNT="$work/overlay" \
+	CLOSE_STORAGE_KMSG="$work/kmsg" \
 	STUB_PROC="$work/proc" \
 	STUB_SYS="$work/sys" \
 	RUNLEVEL="${RUNLEVEL:-6}" \
@@ -425,9 +440,10 @@ normal_boot
 rm -f "$log"; : > "$work/kmsg"; echo 1 > "$work/loaded"
 run exec
 seq=$(grep -E '^(mount|umount|sync|kexec)' "$work/trace" | tr '\n' '|')
-want="sync|umount -a -r|mount -t proc proc $work/proc|mount -t sysfs sysfs $work/sys|kexec -e|"
+want="sync|sync|mount -o remount,ro /|mount -o remount,ro $work/overlay|"
+want="${want}umount -a -r|mount -t proc proc $work/proc|mount -t sysfs sysfs $work/sys|kexec -e|"
 want="${want}mount -o remount,rw $work/overlay|sync|mount -o remount,ro $work/overlay|"
-[ "$seq" = "$want" ] && ok "sync, umount -a -r, /proc and /sys again, kexec -e; a remount only after it returned" \
+[ "$seq" = "$want" ] && ok "sync, / then the storage read-only, umount -a -r, /proc and /sys, kexec -e, the log's remount" \
 	|| bad "exec order: $seq"
 if [ "$(grep -c ' exec: ' "$log")" = 4 ] && sed -n 1p "$log" | grep -q 'exec: start (RUNLEVEL=6)$' \
 	&& sed -n 2p "$log" | grep -q 'exec: fw_printenv -n nextboot: exit 1: .*not defined' \
@@ -535,6 +551,26 @@ if grep -q "exec: cannot mount $work/proc and $work/sys again" "$work/kmsg" \
 	ok "a mount that fails only logs; kexec -e still runs"
 else
 	bad "mount failure: $(cat "$work/kmsg" "$work/out")"
+fi
+
+echo "6b. storage that cannot be closed never stops the kexec"
+normal_boot
+echo 1 > "$work/loaded"
+: > "$work/kmsg"
+STUB_RO_FAIL="$work/overlay" run exec
+if grep -q "^close-storage: cannot remount $work/overlay read-only: mount: $work/overlay is busy$" "$work/kmsg" \
+	&& grep -q '^umount -a -r' "$work/trace" && grep -q '^kexec -e' "$work/trace"; then
+	ok "a failed read-only remount is reported; umount and kexec -e still run"
+else
+	bad "storage busy: $(cat "$work/trace" "$work/kmsg")"
+fi
+: > "$work/kmsg"
+STUB_NO_STORAGE=1 run exec
+if ! grep -q 'remount,ro /$' "$work/trace" && ! grep -q close-storage "$work/kmsg" \
+	&& grep -q '^kexec -e' "$work/trace"; then
+	ok "storage not mounted: nothing remounted, nothing said"
+else
+	bad "no storage: $(cat "$work/trace" "$work/kmsg")"
 fi
 
 echo "7. a staged update is loaded as U-Boot would boot it (BMC-Firmware#199)"
@@ -660,9 +696,10 @@ exec_staged() {
 }
 exec_staged "=$STAGED"
 seq=$(grep -E '^(fw_setenv|mount|umount|sync|kexec)' "$work/trace" | tr '\n' '|')
-want="fw_setenv nextboot|sync|umount -a -r|mount -t proc proc $work/proc|mount -t sysfs sysfs $work/sys|kexec -e|"
+want="fw_setenv nextboot|sync|sync|mount -o remount,ro /|mount -o remount,ro $work/overlay|"
+want="${want}umount -a -r|mount -t proc proc $work/proc|mount -t sysfs sysfs $work/sys|kexec -e|"
 case "$seq" in
-"$want"*) ok "nextboot deleted, then sync, umount and kexec -e" ;;
+"$want"*) ok "nextboot deleted, then sync, read-only, umount and kexec -e" ;;
 *) bad "consume order: $seq" ;;
 esac
 if has 'exec: nextboot consumed' && has "exec: fw_setenv nextboot '$STAGED': exit 0" \

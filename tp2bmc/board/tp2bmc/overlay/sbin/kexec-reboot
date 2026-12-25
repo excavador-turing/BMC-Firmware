@@ -189,6 +189,7 @@ bootm ${fit_boot_args}'
 : "${BMC_KEXEC_SYS:=/sys}"
 : "${SYNC_BIN:=sync}"
 : "${UMOUNT_BIN:=umount}"
+: "${CLOSE_STORAGE_BIN:=/sbin/close-storage}"
 
 # The step being logged (load, exec, boot); empty for check and prepare by
 # hand, which write neither the persistent log nor /dev/kmsg.
@@ -898,7 +899,8 @@ load() {
 # returns, and the inittab goes on with umount -a -r and /sbin/reboot.
 #
 # With a kernel loaded it logs "exec: starting kexec -e after sync and umount
-# -a -r", then syncs and runs `umount -a -r` itself. BusyBox unmounts every
+# -a -r", then syncs, makes the storage read-only (/sbin/close-storage, so it
+# is marked clean) and runs `umount -a -r` itself. BusyBox unmounts every
 # filesystem that is not busy, /proc and /sys included (measured on a board
 # with rc.5): kexec -e needs /sys/kernel/kexec_loaded, BusyBox mount needs
 # /proc/mounts, so both are mounted again (kx_mount_again). From the umount on
@@ -952,6 +954,7 @@ do_exec() {
 	log "starting kexec -e after sync and umount -a -r"
 	"$SYNC_BIN"
 	KX_KMSG_ONLY=1
+	"$CLOSE_STORAGE_BIN" || log "$CLOSE_STORAGE_BIN failed"
 	"$UMOUNT_BIN" -a -r > /dev/null 2>&1 || :
 	kx_mount_again
 	"$KEXEC_BIN" -e && kxl_erc=0 || kxl_erc=$?

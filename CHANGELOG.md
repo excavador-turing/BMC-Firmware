@@ -20,6 +20,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that it did not know logged "unable to get system name" again and again. A
   changed host name is still announced without a restart. To announce another
   name, put `configure system hostname <name>` in a file in `/etc/lldpd.d/`.
+- **The BMC closes its storage cleanly at a restart, power off and halt.** Before,
+  every next boot had to recover it (`UBIFS (ubi0:2): recovery needed` in
+  `dmesg`). No data was lost, because everything was written out first. The first
+  boot into this release still shows the line: the old firmware does that shutdown.
 
 ## [v2.67.0] — 2026-12-25
 
