@@ -27,8 +27,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Components
 
-- **tpi 3.2.0**, from 3.1.1 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.2.0/CHANGELOG.md)).
-- **BMC-UI 4.12.0**, from 4.11.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.12.0/CHANGELOG.md)).
+- **tpi 3.3.0**, from 3.1.1 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.3.0/CHANGELOG.md)).
+- **BMC-UI 4.13.0**, from 4.11.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.13.0/CHANGELOG.md)).
+- **bmcd 2.56.0**, from 2.55.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.56.0/CHANGELOG.md)).
 
 ## [v2.67.1] — 2026-12-25
 
