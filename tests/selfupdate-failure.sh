@@ -65,17 +65,18 @@ case "$url" in
 			echo "curl: (18) transfer closed with outstanding read data" >&2
 			exit 18
 		fi
+		: > "$STUB_SEEN.download"
 		cat "$STUB_PAYLOAD" > "$out"
 		;;
 esac
 STUB
 
-# df: every directory has room.
+# df: every directory has room, unless $STUB_DF_FREE (kB) says otherwise.
 cat > "$bin/df" <<'STUB'
 #!/bin/sh
 eval "dir=\${$#}"
 echo "Filesystem 1K-blocks Used Available Use% Mounted"
-echo "stub 900000 0 900000 0% $dir"
+echo "stub 900000 0 ${STUB_DF_FREE:-900000} 0% $dir"
 STUB
 
 # fw_printenv: nothing is staged, unless $STUB_NEXTBOOT says what is.
@@ -123,15 +124,26 @@ set_mounts() {
 	done
 }
 
+# ram_mount DIR: DIR is the only mount, and it is a RAM disk. Its name is not
+# /tmp: the script has to go by the filesystem type.
+ram_mount() {
+	printf 'stub %s tmpfs rw 0 0\n' "$1" > "$work/mounts"
+}
+
+# meminfo KB: what MemAvailable says.
+meminfo() {
+	printf 'MemTotal: 119000 kB\nMemFree: 500 kB\nMemAvailable: %s kB\n' "$1" > "$work/meminfo"
+}
+
 # run ARGS... -- stdout and stderr kept apart; prints the exit status.
 run() {
-	rm -f "$work/out" "$work/err" "$work/seen" "$work/seen.args" "$work/seen.note" "$work/note"
+	rm -f "$work/out" "$work/err" "$work/seen" "$work/seen.args" "$work/seen.note" "$work/seen.download" "$work/note"
 	STUB_SUM="$sum" STUB_IMAGE="$image" STUB_PAYLOAD="$work/payload" \
 	STUB_SEEN="$work/seen" STUB_STARTED="$work/started" \
 	PATH="$bin:$PATH" OS_RELEASE="$osrelease" \
 	OSUPDATE_BIN="$bin/osupdate" PROC_MOUNTS="$work/mounts" \
 	STAGING_DIRS="$sd $overlay" STAGED_NOTE="$work/note" \
-	STAGE_LOCK="$work/stage.lock" \
+	STAGE_LOCK="$work/stage.lock" MEMINFO="$work/meminfo" \
 		sh "$SCRIPT" --tag "$target" "$@" > "$work/out" 2> "$work/err"
 	echo $?
 }
@@ -151,7 +163,8 @@ reset() {
 	rm -rf "$sd" "$overlay"
 	mkdir -p "$sd" "$overlay"
 	sentinels
-	unset STUB_OSUPDATE STUB_CURL_FAIL STUB_NEXTBOOT STAGE_LOCK_HELD
+	meminfo 90000
+	unset STUB_OSUPDATE STUB_CURL_FAIL STUB_NEXTBOOT STUB_DF_FREE STAGE_LOCK_HELD
 }
 
 echo "1. the write fails (error 110 from ubiupdatevol)"
@@ -425,6 +438,74 @@ grep -q 'remove power' "$work/err" \
 	&& bad "advises a power cycle for a busy lock" || ok "no power-cycle advice"
 grep -q 'an update is being staged' "$work/err" \
 	&& ok "says an update is being staged" || bad "$(cat "$work/err")"
+
+# The slot is 45880 kB and the margin 16384 kB: 62264 kB, 61 MB rounded up.
+echo "20. only a RAM disk, with just enough memory: goes on"
+reset
+ram_mount "$overlay"
+meminfo 62264
+status=$(run)
+[ "$status" -eq 0 ] && ok "exits 0" || bad "exit status $status: $(cat "$work/err")"
+[ -s "$work/seen" ] && ok "the image was staged and written" || bad "osupdate never ran"
+
+# refused WHAT: nothing was fetched or run, and the message is about memory.
+refused() {
+	[ "$status" -eq 1 ] && ok "exits 1" || bad "exit status $status"
+	[ ! -e "$work/seen.download" ] && [ ! -e "$work/seen" ] && only_sentinels "$overlay" \
+		&& ok "nothing was downloaded or written" \
+		|| bad "something was fetched: $(ls -A "$overlay" | tr '\n' ' ')"
+	grep -q 'needs 61 MB of available memory' "$work/err" && grep -q "available: $1" "$work/err" \
+		&& ok "says how much is needed and how much there is" \
+		|| bad "$(cat "$work/err")"
+	grep -q 'restart the BMC' "$work/err" && grep -q 'SD card' "$work/err" \
+		&& ok "says what to do" \
+		|| bad "$(cat "$work/err")"
+}
+
+echo "21. only a RAM disk, 1 kB short of memory: refused before the download"
+reset
+ram_mount "$overlay"
+meminfo 62263
+status=$(run)
+refused '60 MB'
+
+echo "22. MemAvailable cannot be read: refused"
+reset
+ram_mount "$overlay"
+rm -f "$work/meminfo"
+status=$(run)
+refused 'an unknown amount'
+reset
+ram_mount "$overlay"
+printf 'MemTotal: 119000 kB\n' > "$work/meminfo"
+status=$(run)
+refused 'an unknown amount'
+
+echo "23. SD card present and little memory: a card is not a RAM disk"
+reset
+set_mounts "$sd"
+printf 'stub %s tmpfs rw 0 0\n' "$overlay" >> "$work/mounts"
+meminfo 1000
+status=$(run)
+[ "$status" -eq 0 ] && ok "exits 0" || bad "exit status $status: $(cat "$work/err")"
+grep -q "staging in $sd\$" "$work/err" && ok "staged on the card" || bad "$(cat "$work/err")"
+
+echo "24. a RAM disk with no room and little memory: the message is about room"
+reset
+ram_mount "$overlay"
+meminfo 1000
+STUB_DF_FREE=100; export STUB_DF_FREE
+# busybox ash may run its own df applet and never look at PATH; a full disk
+# cannot be faked there.
+if PATH="$bin:$PATH" sh -c 'df -kP /' | grep -q '^stub '; then
+	status=$(run)
+	[ "$status" -eq 1 ] && ok "exits 1" || bad "exit status $status"
+	grep -q 'has room for the image' "$work/err" && ! grep -q 'memory' "$work/err" \
+		&& ok "says there is no room" || bad "$(cat "$work/err")"
+else
+	echo "  skip this shell does not use the df stub"
+fi
+unset STUB_DF_FREE
 
 echo
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"

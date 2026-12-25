@@ -46,11 +46,18 @@ SLOT_BYTES=46981120
 # The first entry is the SD card: when staging lands anywhere else, the script
 # says so, because the overlay has very little free space and is flash.
 #
-# STAGING_DIRS, PROC_MOUNTS, OSUPDATE_BIN, STAGE_LOCK and STAGED_NOTE are overridable for
-# the contract tests only (tests/selfupdate-failure.sh), which run on a
-# workstation with no board. Nothing on a board sets them.
+# STAGING_DIRS, PROC_MOUNTS, MEMINFO, OSUPDATE_BIN, STAGE_LOCK and STAGED_NOTE are
+# overridable for the contract tests only (tests/selfupdate-failure.sh), which run
+# on a workstation with no board. Nothing on a board sets them.
 STAGING_DIRS="${STAGING_DIRS:-/mnt/sdcard /mnt/overlay /tmp}"
 PROC_MOUNTS="${PROC_MOUNTS:-/proc/mounts}"
+MEMINFO="${MEMINFO:-/proc/meminfo}"
+
+# An image staged on a RAM disk takes memory that nothing can reclaim (there is
+# no swap). This much must stay available on top of it, because curl, sha256sum,
+# ubiupdatevol, bmcd and sshd all have to keep running during the update. A
+# board that runs out stops answering while its kernel still replies to ping.
+RAM_MARGIN_KB=16384
 OSUPDATE_BIN="${OSUPDATE_BIN:-/sbin/osupdate}"
 STAGE_LOCK="${STAGE_LOCK:-/run/firmware-stage.lock}"
 
@@ -277,6 +284,22 @@ is_versioned() {
 }
 
 #
+# mem_available_kb
+#
+# MemAvailable in kB, or nothing when it cannot be read. Always succeeds, so
+# that `set -e` leaves the caller to decide.
+#
+mem_available_kb() {
+	awk '$1 == "MemAvailable:" && $2 ~ /^[0-9]+$/ { print $2; exit }' \
+		"$MEMINFO" 2>/dev/null || true
+}
+
+# The memory, in kB, that staging BYTES on a RAM disk asks for.
+ram_needed_kb() {
+	echo $((($1 + 1023) / 1024 + RAM_MARGIN_KB))
+}
+
+#
 # staging_dir BYTES
 #
 # The first of $STAGING_DIRS that is a mount of its own, is writable and has
@@ -285,18 +308,38 @@ is_versioned() {
 # filesystem instead. The writable test matters for a card the kernel
 # remounted read-only after an error: df reports its free space all the same.
 #
+# A RAM disk (by filesystem type, not by name) also needs that much memory to
+# be available: the free space df reports for it is only its size limit. An
+# unknown MemAvailable counts as too little. Every kernel this image ships
+# reports it, so not reading it means something is badly wrong, and a refused
+# update is recoverable where a board that ran out of memory is not.
+#
+# Returns 2, not 1, when a directory was passed over for lack of memory.
+#
 staging_dir() {
 	need=$1
+	short_of_ram=0
 	for dir in $STAGING_DIRS; do
-		awk -v p="$dir" '$2 == p { f = 1 } END { exit !f }' "$PROC_MOUNTS" \
-			|| continue
+		# The last line for a mount point is the mount that is visible.
+		fstype=$(awk -v p="$dir" '$2 == p { t = $3 } END { print t }' "$PROC_MOUNTS")
+		[ -n "$fstype" ] || continue
 		[ -w "$dir" ] || continue
 		free=$(df -kP "$dir" 2>/dev/null | awk 'NR == 2 { print $4 * 1024 }')
 		[ -n "$free" ] || continue
 		[ "$free" -ge "$need" ] || continue
+		case "$fstype" in
+			tmpfs|ramfs)
+				avail=$(mem_available_kb)
+				if [ -z "$avail" ] || [ "$avail" -lt "$(ram_needed_kb "$need")" ]; then
+					short_of_ram=1
+					continue
+				fi
+				;;
+		esac
 		printf '%s' "$dir"
 		return 0
 	done
+	[ "$short_of_ram" -eq 0 ] || return 2
 	return 1
 }
 
@@ -642,7 +685,22 @@ if update_pending; then
 	die "an update is already staged for the next boot; reboot to take it, or cancel it with 'tpi firmware unstage'"
 fi
 
-dir=$(staging_dir "$SLOT_BYTES") \
+rc=0
+dir=$(staging_dir "$SLOT_BYTES") || rc=$?
+if [ "$rc" -eq 2 ]; then
+	# The full slot size, not this image's: it is not known before the download.
+	need_mb=$((($(ram_needed_kb "$SLOT_BYTES") + 1023) / 1024))
+	avail=$(mem_available_kb)
+	if [ -n "$avail" ]; then
+		have="$((avail / 1024)) MB"
+	else
+		have="an unknown amount (cannot read MemAvailable from $MEMINFO)"
+	fi
+	log "not enough free memory: the image could only be staged in RAM"
+	log "that needs $need_mb MB of available memory; available: $have"
+	die "nothing was downloaded; restart the BMC to free memory, or insert an SD card"
+fi
+[ "$rc" -eq 0 ] \
 	|| die "no writable mount among $STAGING_DIRS has room for the image"
 sd=${STAGING_DIRS%% *}
 if [ "$dir" = "$sd" ]; then
