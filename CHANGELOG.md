@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.68.0] — 2026-12-26
+
 **You can manage the board's SSH keys on the Security page and with `tpi`, without
 editing a file on the board.**
 
