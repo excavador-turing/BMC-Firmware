@@ -1,0 +1,53 @@
+#!/bin/sh
+#
+# Take over a collector that was set by hand in /etc/default/syslogd.
+# rsyslog does not read that file. The first start writes an rsyslog drop-in
+# from a -R value, and leaves the old file untouched.
+
+set -eu
+
+DEFAULT=${DEFAULT:-/etc/default/syslogd}
+DROPIN=${DROPIN:-/etc/rsyslog.d/50-hand-set.conf}
+
+[ -r "$DEFAULT" ] || exit 0
+[ ! -e "$DROPIN" ] || exit 0
+
+# Last SYSLOGD_ARGS= line wins. Read, do not source: a typo must not stop boot.
+args=$(sed -n 's/^[[:space:]]*SYSLOGD_ARGS=["'\'']\{0,1\}\(.*\)["'\'']\{0,1\}[[:space:]]*$/\1/p' "$DEFAULT" | tail -n 1)
+[ -n "$args" ] || exit 0
+
+hostport=
+# shellcheck disable=SC2086
+set -- $args
+while [ $# -gt 0 ]; do
+	case "$1" in
+		-R)
+			shift
+			hostport=${1:-}
+			;;
+		-R*)
+			hostport=${1#-R}
+			;;
+	esac
+	[ $# -eq 0 ] || shift
+done
+[ -n "$hostport" ] || exit 0
+
+host=${hostport%:*}
+port=${hostport##*:}
+[ "$host" != "$hostport" ] || port=514
+[ -n "$host" ] || exit 0
+
+mkdir -p "${DROPIN%/*}"
+cat > "$DROPIN" <<EOF
+# Imported from $DEFAULT. UDP, as BusyBox syslogd used.
+action(
+	type="omfwd"
+	target="$host"
+	port="$port"
+	protocol="udp"
+	queue.type="linkedList"
+	queue.size="1000"
+	action.resumeRetryCount="-1"
+)
+EOF

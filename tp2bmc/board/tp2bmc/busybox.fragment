@@ -1,4 +1,9 @@
 CONFIG_HWCLOCK=y
+# rsyslog writes the system log. BusyBox logger stays, so a script can still
+# send a line. syslogd and klogd would fight rsyslog for /dev/log and
+# /proc/kmsg.
+# CONFIG_SYSLOGD is not set
+# CONFIG_KLOGD is not set
 # CONFIG_FEATURE_MOUNT_CIFS is not set
 CONFIG_FEATURE_ADDUSER_TO_GROUP=y
 CONFIG_CHPASSWD=y

@@ -13,6 +13,10 @@ index 37a90c51..e97aee89 100644
  		size = 45880K
  	}
 +
++    partition log {
++		image = "factory_log.ext4"
++	}
++
 +    partition overlay {
 +		image = "factory_overlay.ext4"
 +	}
@@ -22,6 +26,14 @@ index 37a90c51..e97aee89 100644
  	vfat {}
  	size = 16M
  }
++
++image factory_log.ext4 {
++    ext4 {
++        label = "log"
++        features = "filetype"
++    }
++    size = 16M
++}
 +
 +image factory_overlay.ext4 {
 +    ext4 {

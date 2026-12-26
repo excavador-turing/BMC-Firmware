@@ -60,6 +60,10 @@ jobs:
           dash tests/watchdog.sh
           dash tests/factory-shell.sh
           dash tests/interfaces-rewrite.sh
+          dash tests/varlog.sh
+          dash tests/rotate-log.sh
+          dash tests/import-syslog.sh
+          dash tests/mount-overlay.sh
 
       - name: contract tests (busybox ash, as on the board)
         run: |
@@ -77,6 +81,10 @@ jobs:
           busybox ash tests/watchdog.sh
           busybox ash tests/factory-shell.sh
           busybox ash tests/interfaces-rewrite.sh
+          busybox ash tests/varlog.sh
+          busybox ash tests/rotate-log.sh
+          busybox ash tests/import-syslog.sh
+          busybox ash tests/mount-overlay.sh
 
       # The gate is only as good as its ability to say no. If a mutation that
       # removes a rejection still passes the suite, the suite is decorative.
@@ -496,9 +504,18 @@ jobs:
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S39interfaces \
             tp2bmc/board/tp2bmc/factory_overlay/upper/factory/*.sh \
             tp2bmc/board/tp2bmc/factory_overlay/upper/root/.profile \
+            tests/varlog.sh \
+            tests/rotate-log.sh \
+            tests/rsyslog-conf.sh \
+            tests/import-syslog.sh \
+            tests/mount-overlay.sh \
             tp2bmc/package/bmcd/generate_self_signedx509.sh \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00sysrq \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00debugfs \
+            tp2bmc/board/tp2bmc/overlay/etc/init.d/S00varlog \
+            tp2bmc/board/tp2bmc/overlay/usr/sbin/rotate-log \
+            tp2bmc/board/tp2bmc/overlay/usr/sbin/import-syslog-collector \
+            tp2bmc/board/tp2bmc/overlay/etc/init.d/S01rsyslogd \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S01rtc \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S03watchdog \
             tp2bmc/board/tp2bmc/overlay/usr/sbin/mdnsd-guard \
@@ -604,3 +621,18 @@ jobs:
 
       - name: lag parts (busybox ash, as on the board)
         run: busybox ash tests/lag-parts.sh
+
+  rsyslog:
+    name: rsyslog configuration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: install rsyslog
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rsyslog
+
+      - name: parse the board configuration
+        run: sh tests/rsyslog-conf.sh
