@@ -160,7 +160,7 @@ Report problems for the firmware, `bmcd`, the web interface and `tpi` here:
 - [Discussions](https://github.com/excavador-turing/BMC-Firmware/discussions):
   ask a question, propose a feature or vote for one.
 
-To send a change, open a pull request against the `hive` branch (`main` follows
+To send a change, open a pull request against the `hive` branch (`master` follows
 upstream). Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
 See [Contributing](https://turingpi.xyz/contributing/).
 
