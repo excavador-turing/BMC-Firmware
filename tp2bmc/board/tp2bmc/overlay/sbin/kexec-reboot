@@ -908,6 +908,13 @@ load() {
 # goes to the persistent log through a remount read-write and back (the one
 # use of KX_REMOUNT), and the inittab's own umount and reboot follow.
 #
+# The log's filesystem (/mnt/overlay) is normally not mounted by then: the
+# root overlay keeps the filesystem in use, not its mount, so umount -a -r
+# takes the mount away (see /sbin/close-storage). exec notes its device and
+# type before the umount and mounts it again read-only (kx_storage_again), so
+# the remount has something to remount; it stays read-only for the inittab's
+# own close-storage and umount.
+#
 kx_mount_again() {
 	kxl_again=''
 	kxl_fail=''
@@ -927,6 +934,33 @@ kx_mount_again() {
 	fi
 	[ -z "$kxl_again" ] || log "mounted $kxl_again again after umount -a -r"
 	[ -z "$kxl_fail" ] || log "cannot mount $kxl_fail again after umount -a -r"
+	return 0
+}
+
+# kx_storage_note: the device and type of the log's filesystem, from the
+# mount table, for kx_storage_again
+kx_storage_note() {
+	KX_LOG_DEV=''
+	KX_LOG_TYPE=''
+	[ -r "$BMC_KEXEC_PROC/mounts" ] || return 0
+	while read -r kxl_dev kxl_mnt kxl_type _; do
+		[ "$kxl_mnt" = "$BMC_KEXEC_LOG_MNT" ] || continue
+		KX_LOG_DEV=$kxl_dev
+		KX_LOG_TYPE=$kxl_type
+	done < "$BMC_KEXEC_PROC/mounts"
+	return 0
+}
+
+# kx_storage_again: mount the log's filesystem again if it left the mount
+# table. Read-only, as close-storage left it: the root overlay still uses it,
+# and the kernel refuses a second mount that differs in that.
+kx_storage_again() {
+	[ -n "$KX_LOG_DEV" ] && [ -r "$BMC_KEXEC_PROC/mounts" ] || return 0
+	while read -r _ kxl_mnt _; do
+		[ "$kxl_mnt" != "$BMC_KEXEC_LOG_MNT" ] || return 0
+	done < "$BMC_KEXEC_PROC/mounts"
+	"$MOUNT_BIN" -t "$KX_LOG_TYPE" -o ro "$KX_LOG_DEV" "$BMC_KEXEC_LOG_MNT" > /dev/null 2>&1 ||
+		kx_kmsg "cannot mount $BMC_KEXEC_LOG_MNT again"
 	return 0
 }
 
@@ -955,10 +989,12 @@ do_exec() {
 	"$SYNC_BIN"
 	KX_KMSG_ONLY=1
 	"$CLOSE_STORAGE_BIN" || log "$CLOSE_STORAGE_BIN failed"
+	kx_storage_note
 	"$UMOUNT_BIN" -a -r > /dev/null 2>&1 || :
 	kx_mount_again
 	"$KEXEC_BIN" -e && kxl_erc=0 || kxl_erc=$?
 	KX_KMSG_ONLY=
+	kx_storage_again
 	KX_REMOUNT=1
 	# the staged boot did not start: U-Boot is to boot it, as without kexec
 	[ -z "$KX_CONSUMED" ] || kx_put_back "$KX_CONSUMED" || :

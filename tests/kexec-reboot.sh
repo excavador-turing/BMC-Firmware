@@ -53,7 +53,9 @@ STUB
 # mount, sync: record; mount fails when STUB_MOUNT_FAIL is set; -t proc and
 # -t sysfs make the directory look mounted; -t erofs copies the files of the
 # volume (STUB_VOLS/<block device name>) to the mount point, and fails when
-# STUB_EROFS_FAIL is set
+# STUB_EROFS_FAIL is set. With STUB_STORAGE set, a remount of the storage
+# (STUB_OVERLAY) fails when it is not in the mount table, as BusyBox does;
+# -t ubifs adds it again and fails when STUB_UBIFS_FAIL is set
 cat > "$bin/mount" <<'STUB'
 #!/bin/sh
 echo "mount $*" >> "$STUB_TRACE"
@@ -62,8 +64,18 @@ if [ "$2" = remount,ro ] && [ "$3" = "${STUB_RO_FAIL:-}" ]; then
 	echo "mount: $3 is busy" >&2
 	exit 1
 fi
+if [ -n "${STUB_STORAGE:-}" ] && [ "$1" = -o ] && [ "$3" = "$STUB_OVERLAY" ] \
+	&& ! grep -q " $3 " "$STUB_PROC/mounts"; then
+	echo "mount: can't find $3 in /proc/mounts" >&2
+	exit 1
+fi
 case "$1 $2" in
-"-t proc") : > "$4/mounts" ;;
+"-t proc")
+	: > "$4/mounts"
+	[ ! -f "$4.table" ] || cp "$4.table" "$4/mounts" ;;
+"-t ubifs")
+	[ -z "${STUB_UBIFS_FAIL:-}" ] || { echo 'mount: Device or resource busy' >&2; exit 1; }
+	echo "$5 $6 ubifs ro 0 0" >> "$STUB_PROC/mounts" ;;
 "-t sysfs") mkdir -p "$4/kernel" ;;
 "-t erofs")
 	[ -z "${STUB_EROFS_FAIL:-}" ] || { echo 'mount: wrong fs type' >&2; exit 1; }
@@ -73,11 +85,16 @@ esac
 STUB
 # umount -a -r: records; like BusyBox on the board it takes /proc and /sys
 # away (STUB_UMOUNT_KEEP=sys keeps /sys, =all keeps both); umount DIR only
-# records
+# records. With STUB_STORAGE=gone it takes the storage out of the mount table
+# (the root overlay does not keep its mount busy), with =busy it stays
 cat > "$bin/umount" <<'STUB'
 #!/bin/sh
 echo "umount $*" >> "$STUB_TRACE"
 [ "$1" = -a ] || exit 0
+case "${STUB_STORAGE:-}" in
+gone) grep -v " $STUB_OVERLAY " "$STUB_PROC/mounts" > "$STUB_PROC.table" ;;
+busy) cp "$STUB_PROC/mounts" "$STUB_PROC.table" ;;
+esac
 case "${STUB_UMOUNT_KEEP:-}" in
 all) ;;
 sys) rm -f "$STUB_PROC/mounts" ;;
@@ -259,6 +276,8 @@ nb() { echo "$1" > "$work/nb"; }
 run() {
 	: > "$work/trace"
 	printf '%s' "${MOUNTS:-}" > "$work/proc/mounts"; mkdir -p "$work/sys/kernel"
+	rm -f "$work/proc.table"
+	STUB_OVERLAY="$work/overlay" \
 	PATH="$bin:$PATH" \
 	BMC_KEXEC_ROM="$work/rom" \
 	STUB_TRACE="$work/trace" \
@@ -572,6 +591,38 @@ if ! grep -q 'remount,ro /$' "$work/trace" && ! grep -q close-storage "$work/kms
 else
 	bad "no storage: $(cat "$work/trace" "$work/kmsg")"
 fi
+
+echo "6c. the line after a returned kexec -e, when umount -a -r took the storage away"
+# storage_exec STATE: exec with the storage in the mount table; STATE as
+# STUB_STORAGE
+storage_exec() {
+	normal_boot
+	rm -f "$log"; : > "$work/kmsg"; echo 1 > "$work/loaded"
+	MOUNTS="/dev/ubi0_1 $work/overlay ubifs rw 0 0
+"
+	export STUB_STORAGE="$1"
+	run exec
+	unset STUB_STORAGE MOUNTS
+}
+returned() { tail -n 1 "$log" | grep -q 'exec: kexec -e returned (exit 3), normal reboot$'; }
+after_e() { grep -E '^(mount|umount|sync|kexec)' "$work/trace" | sed -n '/^kexec -e/,$p' | tr '\n' '|'; }
+storage_exec gone
+want="kexec -e|mount -t ubifs -o ro /dev/ubi0_1 $work/overlay|"
+want="${want}mount -o remount,rw $work/overlay|sync|mount -o remount,ro $work/overlay|"
+[ "$(after_e)" = "$want" ] && returned \
+	&& ok "unmounted: mounted again read-only, the line written, read-only after it" \
+	|| bad "unmounted: $(after_e) $(cat "$work/kmsg" "$log")"
+storage_exec busy
+[ "$(after_e)" = "kexec -e|mount -o remount,rw $work/overlay|sync|mount -o remount,ro $work/overlay|" ] \
+	&& returned && ok "still mounted: not mounted a second time, the line written" \
+	|| bad "still mounted: $(after_e) $(cat "$work/kmsg" "$log")"
+export STUB_UBIFS_FAIL=1
+storage_exec gone
+unset STUB_UBIFS_FAIL
+grep -q "cannot mount $work/overlay again" "$work/kmsg" && ! returned \
+	&& grep -q "kexec-reboot: exec: kexec -e returned (exit 3), normal reboot$" "$work/kmsg" \
+	&& ok "a mount that fails only logs to kmsg, and the reboot goes on" \
+	|| bad "mount again fails: $(cat "$work/trace" "$work/kmsg" "$log")"
 
 echo "7. a staged update is loaded as U-Boot would boot it (BMC-Firmware#199)"
 staged

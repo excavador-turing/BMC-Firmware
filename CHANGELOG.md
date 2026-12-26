@@ -31,6 +31,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The fleet page says when a board still has its factory password**, and leads to
   the form that changes it. Before, it said that the board did not answer.
+- **A restart that could not use the fast path says so in its log.** If the board tried
+  to restart without switching the nodes off and that did not start, the line about
+  it did not reach `/mnt/overlay/kexec-reboot.log`, because the storage was already
+  unmounted. The restart itself went on as usual. We found this by reading the code;
+  we have not seen it happen on a board.
 
 ### Components
 
