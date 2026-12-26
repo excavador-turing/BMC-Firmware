@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Components
+
+- **bmcd 2.57.0**, from 2.56.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.57.0/CHANGELOG.md)).
+- **tpi 3.4.0**, from 3.3.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.4.0/CHANGELOG.md)).
+- **BMC-UI 4.14.0**, from 4.13.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.14.0/CHANGELOG.md)).
+
 ## [v2.68.0] — 2026-12-26
 
 **You can manage the board's SSH keys on the Security page and with `tpi`, without
