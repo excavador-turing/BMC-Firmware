@@ -63,7 +63,8 @@ else
 	# were built and tested in.
 	for want in net-dsa/0014-net-dsa-rtl8365mb-add-hardware-LAG-trunk-offload.patch \
 	            net-dsa/0015-net-dsa-rtl8365mb-LAG-bridge-uplink-VLAN-sync-fixups.patch \
-	            net-dsa/0016-net-dsa-rtl8365mb-LAG-PHY-autoneg-kick.patch; do
+	            net-dsa/0016-net-dsa-rtl8365mb-LAG-PHY-autoneg-kick.patch \
+	            net-dsa/0021-net-dsa-rtl8365mb-active-backup-offload.patch; do
 		printf '%s\n' "$applied" | grep -qxF "$want" && ok "applies $want" || bad "the series does not apply $want"
 	done
 fi

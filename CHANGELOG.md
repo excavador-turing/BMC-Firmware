@@ -34,6 +34,13 @@ hardware, not on a board. **We did not test this firmware on a v2.4 board.**
 
 ### Added
 
+- **Hardware active-backup for ge0 and ge1.** The RTL8370MB forwards on
+  the member selected by Linux bonding and blocks the standby port. The
+  daemon can detect this support through `tp2_active_backup`.
+- **Switch traffic counters and port QoS on the RTL8370MB.** The driver
+  exposes timestamped byte counters and a timed trial for rate limits and
+  priorities. At boot, the board restores the last confirmed six-port policy
+  from `/etc/tp2/qos.conf`.
 - **SSH keys can be managed without editing a file on the board.** The Security page
   has an "SSH keys" card, and `tpi` has `tpi ssh-key list`, `add` and `remove`. A
   key in the list logs in as `root`. Lines that you wrote by hand into
