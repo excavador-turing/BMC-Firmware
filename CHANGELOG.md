@@ -15,6 +15,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Hardware active-backup for ge0 and ge1.** The RTL8370MB forwards on
+  the member selected by Linux bonding and blocks the standby port. The
+  daemon can detect this support through `tp2_active_backup`.
 - **Switch traffic counters and port QoS on the RTL8370MB.** The driver
   exposes timestamped byte counters and a timed trial for rate limits and
   priorities. At boot, the board restores the last confirmed six-port policy
