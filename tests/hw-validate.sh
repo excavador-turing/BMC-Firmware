@@ -623,7 +623,7 @@ if command -v bridge >/dev/null 2>&1; then
 	elif [ -d /sys/class/net/bond0 ]; then
 		warn "G5 bond0 present but not 802.3ad ge0+ge1 (HW LAG not exercised)"
 	else
-		info "G5 no bond0 configured (HW LAG not exercised; see README Modes 2/4)"
+		info "G5 no bond0 configured (HW LAG not exercised; see https://turingpi.xyz/guides/use-both-cables/)"
 	fi
 
 	if dmesg 2>/dev/null | grep -qiE 'rtl8365mb.*bridge.*(fail|error)|dsa.*bridge.*(fail|error)'; then
