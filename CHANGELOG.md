@@ -13,6 +13,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+**The board can get its HTTPS certificate from your own certificate authority, and
+renews it by itself.** Kellen Renshaw ([@KellenRenshaw](https://github.com/KellenRenshaw))
+told us how their setup with OpenBao works and offered to test
+([discussion 46](https://github.com/excavador-turing/BMC-Firmware/discussions/46)).
+BolverBlitz ([@BolverBlitz](https://github.com/BolverBlitz)) wrote the checksum check
+for uploads ([BMC-UI #95](https://github.com/excavador-turing/BMC-UI/pull/95)).
+Thank you both.
+
+### Added
+
+- **Automatic certificates (ACME) from your own certificate authority**, for example
+  step-ca or OpenBao. It is off until you turn it on, in the certificate card of the
+  Security page or with `tpi tls acme set`. You give the address of the CA's
+  directory, its root certificate and the names. The board renews at two thirds of the
+  lifetime, keeps its key, and does not restart for it. If the CA is away, the old
+  certificate stays, the page shows the error and the board tries again. The CA must
+  reach the board on port 80. A certificate that you installed yourself is replaced
+  only if you say so.
+- **The Firmware page calculates the SHA-256 checksum of a file before it uploads it.**
+  Paste the checksum that you expect, and the page compares the two.
+
+### Fixed
+
+- **A certificate that the board cannot serve is refused.** One with a signature or a
+  key that is too weak was stored. After that HTTPS failed, and the daemon did not
+  start again.
+- **A compressed image that you save to the SD card now shows up in the card's list.**
+- **The check for free space no longer underestimates a compressed image.** The disk
+  or the memory could run out halfway.
+
+### Components
+
+- **bmcd 2.57.0**, from 2.56.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.57.0/CHANGELOG.md)).
+- **tpi 3.4.0**, from 3.3.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.4.0/CHANGELOG.md)).
+- **BMC-UI 4.14.0**, from 4.13.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.14.0/CHANGELOG.md)).
+
 ## [v2.68.0] — 2026-12-26
 
 **You can manage the board's SSH keys on the Security page and with `tpi`, without

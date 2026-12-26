@@ -3,7 +3,7 @@
 # bmcd
 ###########################################################
 
-BMCD_VERSION = 4f2b70f8f58214d7b7b5d544b7d4aab163c5f7f2
+BMCD_VERSION = 19eb47f5fb9d0ac7f7a4e27e9f5debd385a59a09
 BMCD_SITE = $(call github,excavador-turing,bmcd,$(BMCD_VERSION))
 BMCD_LICENSE = Apache-2.0
 BMCD_LICENSE_FILES = LICENSE

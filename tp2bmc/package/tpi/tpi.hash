@@ -108,3 +108,8 @@ sha256  199762c67da87d2ba644fa288b34138a0e475618c6405a6f8a08c4da337e39d8  tpi-a6
 # https://github.com/excavador-turing/tpi/releases/tag/v3.3.0
 # Measured in CI's container by scripts/cargo-hash.sh, 2026-12-25.
 sha256  a029b06058c7de23379af2c35f25a11c1496a355e7fa81577d4e442e3f698326  tpi-81dac19d7ef931909b7350e176fcc0ef48313d3d-cargo2.tar.gz
+#
+# tpi 3.4.0, 5db8fabe, from 3.3.0. Moved by scripts/pins.py; what changed:
+# https://github.com/excavador-turing/tpi/releases/tag/v3.4.0
+# Measured in CI's container by scripts/cargo-hash.sh, 2026-12-26.
+sha256  0144254d4309bf4fa3055818938a2e341cb18fd8a4da62a17c6f67c32ea32d1b  tpi-5db8fabe8692dee76332042fb692f5dd4b557bc0-cargo2.tar.gz
