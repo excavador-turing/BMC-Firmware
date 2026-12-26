@@ -28,6 +28,7 @@ not.
 **What the board says about it** — anything relevant from:
 
 ```
+$ tail -50 /var/log/syslog
 $ ls -t /var/log/bmcd.*.log | head -1 | xargs tail -50
 $ cat /mnt/overlay/postupdate.log        # if this is about an upgrade
 ```

@@ -1,0 +1,100 @@
+#!/bin/sh
+#
+# Make /var/log a real directory and keep the system log in RAM.
+#
+# The Buildroot skeleton ships /var/log as a symlink to /tmp. Mounting a
+# tmpfs, or later a log partition, on that symlink would cover /tmp. This
+# script runs before rsyslog, turns the path into a directory, and mounts an
+# 8 MiB tmpfs on it. If that mount fails, it bind-mounts /tmp, so a log line
+# never lands on the overlay. On NAND the overlay is UBI, and a log file is
+# the one workload that would keep growing.
+#
+# When the root is on a card and PARTLABEL=log is on that same disk, mount
+# it. Otherwise, and on NAND, /var/log stays the tmpfs. A log partition
+# fault never causes safe mode.
+
+VARLOG=${VARLOG:-/var/log}
+TMP=${TMP:-/tmp}
+BOOT_ID_FILE=${BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
+MOUNT_BIN=${MOUNT_BIN:-mount}
+MOUNTPOINT_BIN=${MOUNTPOINT_BIN:-mountpoint}
+BLKID_BIN=${BLKID_BIN:-blkid}
+ROOT_DEV=${ROOT_DEV:-}
+
+already_mounted() {
+	"$MOUNTPOINT_BIN" -q "$VARLOG" 2>/dev/null
+}
+
+ensure_directory() {
+	if [ -L "$VARLOG" ]; then
+		rm -f "$VARLOG"
+	fi
+	[ -d "$VARLOG" ] || mkdir -p "$VARLOG"
+}
+
+root_disk() {
+	if [ -n "$ROOT_DEV" ]; then
+		printf '%s\n' "$ROOT_DEV"
+		return 0
+	fi
+	root=$(awk '$2 == "/" { print $1; exit }' /proc/mounts 2>/dev/null || true)
+	case "$root" in
+		/dev/mmcblk*)
+			printf '%s\n' "$root" | sed 's/p[0-9][0-9]*$//'
+			;;
+		*) return 1 ;;
+	esac
+}
+
+log_partition() {
+	disk=$(root_disk) || return 1
+	part=$("$BLKID_BIN" -o device -lt PARTLABEL=log 2>/dev/null) || return 1
+	[ -n "$part" ] || return 1
+	case "$part" in
+		"$disk"p*) printf '%s\n' "$part" ;;
+		*) return 1 ;;
+	esac
+}
+
+mount_varlog() {
+	already_mounted && return 0
+	if part=$(log_partition); then
+		if "$MOUNT_BIN" -o noatime,nosuid,nodev,noexec "$part" "$VARLOG"; then
+			return 0
+		fi
+	fi
+	if "$MOUNT_BIN" -t tmpfs -o size=8M,mode=0755,nosuid,nodev,noexec tmpfs "$VARLOG"; then
+		return 0
+	fi
+	"$MOUNT_BIN" --bind "$TMP" "$VARLOG"
+}
+
+write_boot_mark() {
+	boot_id=unknown
+	[ ! -r "$BOOT_ID_FILE" ] || boot_id=$(cat "$BOOT_ID_FILE")
+	printf 'boot mark boot_id=%s\n' "$boot_id" >> "$VARLOG/syslog"
+	[ -e "$VARLOG/messages" ] || ln -s syslog "$VARLOG/messages"
+}
+
+case "$1" in
+	start|"")
+		printf 'Mounting %s: ' "$VARLOG"
+		ensure_directory
+		if mount_varlog; then
+			write_boot_mark
+			echo "OK"
+		else
+			echo "FAIL"
+			exit 1
+		fi
+		;;
+	stop)
+		;;
+	restart|reload)
+		"$0" start
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart}"
+		exit 1
+		;;
+esac

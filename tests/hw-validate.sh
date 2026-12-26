@@ -397,8 +397,12 @@ else
 fi
 
 # GS0 is the USB console. Fail only when init is respawning it.
-if grep -q 'Id "GS0" respawning too fast' /var/log/messages 2>/dev/null; then
-	fail "D5 GS0 respawn spam in /var/log/messages"
+# The boot mark is written by S00varlog at the start of this boot. Without
+# it the syslog file is missing or leftover, and a pass would mean nothing.
+if ! grep -q 'boot mark boot_id=' /var/log/syslog 2>/dev/null; then
+	skip "D5 syslog boot mark gone"
+elif grep -q 'Id "GS0" respawning too fast' /var/log/syslog 2>/dev/null; then
+	fail "D5 GS0 respawn spam in /var/log/syslog"
 elif grep -qE '^GS0::respawn:' /etc/inittab 2>/dev/null; then
 	pass "D5 GS0 getty in inittab, no respawn spam"
 else

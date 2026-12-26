@@ -2,6 +2,9 @@
 
 log() {
 	echo "PREINIT: $*"
+	# rsyslog is not up yet. The kernel ring buffer is, and imklog reads it
+	# when rsyslog starts. A failed write must not stop the boot.
+	printf '<6>PREINIT: %s\n' "$*" > /dev/kmsg 2>/dev/null || true
 }
 
 #
