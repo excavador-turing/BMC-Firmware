@@ -13,6 +13,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+**You can manage the board's SSH keys on the Security page and with `tpi`, without
+editing a file on the board.**
+
+The update file is 32.0 MB; v2.67.1 was 31.9 MB. Linux 6.18.67 and Buildroot
+2025.02.20 are unchanged.
+
+Tested by us on two v2.5.2 boards, both updated from the test version of v2.67.1: the
+image passed every check of the promotion gate, and all eight nodes kept their power.
+On both boards we added an Ed25519 and an RSA key with `tpi` and logged in with each.
+A removed key was refused, and so was an ECDSA 384 key. The other key still worked
+after a restart, and the keys that were there before did not change. The card on the
+Security page was tested in a browser against the same daemon with simulated board
+hardware, not on a board. **We did not test this firmware on a v2.4 board.**
+
+### Before you update
+
+- **If the board still has its factory password, change it first.** Until then the
+  board takes no SSH key over the network.
+
 ### Added
 
 - **SSH keys can be managed without editing a file on the board.** The Security page
