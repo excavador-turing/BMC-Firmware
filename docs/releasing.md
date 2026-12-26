@@ -82,6 +82,20 @@ release. So:
   and a tag pushed by a person is built as it always was. The rule about a test on
   a real board is the same.
 
+## Traps
+
+- *The site shows the version as "not released"*: its hourly job ran after the
+  changelog heading was written and before the files were published. It corrects
+  itself at the next run after the release.
+- *A site pull request shows no checks at all*: the hourly job committed to
+  `main` and the branch has a conflict. `gh pr view --json mergeable` says so.
+  Make a new branch from `main`; do not force-push.
+- *The test passed, but does it prove anything?* Put the old code back and watch
+  the test fail. Test the type the endpoint takes, not only the inner struct.
+- *Is the published sum right?* Download the file and sum it yourself.
+- *Is the update really running?* "Done" from `tpi firmware` means written, not
+  running. `/mnt/overlay/postupdate.log` on the board has the verdict.
+
 ## Settings this needs
 
 Set once by an owner of the organisation; no secret and no token is stored.

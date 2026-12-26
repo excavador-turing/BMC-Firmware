@@ -127,14 +127,34 @@ the OpenAPI 3.1 document from them; the document is published with each bmcd
 release; the interface's TypeScript types are generated from it, and CI fails
 on drift. Never the other way round.
 
+**The board renews its own certificate, inside bmcd.** *Decided 2026-12-25; it
+arrives with the first release that has the ACME client.* A board can ask a
+private CA for its certificate and renew it. The client is part of bmcd and not
+a second program (see "One daemon"), and OpenSSL stays the only crypto library.
+A renewal keeps the board's key, so a client that pinned the key keeps working.
+When the CA does not answer, the board keeps the certificate it has, also an
+expired one, reports the error and tries again: an old certificate can still be
+accepted by hand, a board without one cannot be reached. Off by default.
+
+**The hardware watchdog is on only where a reset keeps the modules running.**
+*Decided 2026-12-24.* That is v2.5 and later. On v2.4 a reset cuts the power of
+all four modules, so there it is off until the owner of the board switches it
+on. [operations.md](operations.md#hardware-watchdog) has the switch.
+
+**A release waits for our own boards, not for every revision.** *Decided
+2026-12-25.* The maintainer has two v2.5.2 boards. A test version is
+installed on both before the final release. Other revisions are tested by their owners when they
+offer it; a release does not wait for that, and the changelog says which
+revisions were tested and which were not.
+
 ## turing-fleet is the exposure surface
 
 Exposing a board through the tunnel — a hostname, a certificate, an Envoy route
 and two policies per board, for a thing that can flash every module — was the
 plan until 2026-09-09. It is not any more.
 
-**`turing-fleet`** is a second interface over every board, published at
-`hive.excavador.xyz`. No board is ever on the tunnel route, and no board gets a
+**`turing-fleet`** is a second interface over every board, published under one
+name of its own. No board is ever on the tunnel route, and no board gets a
 public name.
 
 It is a **static bundle** and nothing more. Envoy terminates the browser's
@@ -160,9 +180,6 @@ the cluster it exists to recover.
 What it costs: version skew becomes designed-in. It talks to boards on
 different firmware at once, so it tolerates absent and null alike on every
 reading and states the range of bmcd releases it supports.
-
-Tracked as SQU-182; the client-certificate trust in bmcd as SQU-136; the
-placement as SQU-185.
 
 ## Declined, with the reason
 
@@ -233,21 +250,19 @@ to be.
 3. **this repository** — pins, hashes (bmcd's vendored archive: `just
    bmcd-hash` before the first push; only if it cannot run, a placeholder line
    and the `got:` of CI's first run), changelog,
-   `tests/pins-are-current.sh`, tag; stage on both boards.
-4. **the boards** — leadership off the board's control-plane node, board B,
-   the gate (every module's uptime grew, version, promoted, address kept),
-   then board A; then prove the fix on a board, not on the demo build.
-5. **turing-fleet** — nothing moves it by itself. In `opwerm/nexus`
-   (`master`), `kubernetes/infra/turing-fleet.yaml`: `targetRevision` to the
-   interface version, `supportedBmcd.max` to the daemon version, with the
-   firmware pull request rather than after the flash. Verify the deployment's
-   image, not the merge.
+   `tests/pins-are-current.sh`, tag.
+4. **the boards** — install the test version on one board, let the gate judge it
+   (every module's uptime grew, the version is the new one, the update was
+   promoted, the address was kept), then on the second. Then prove the fix on a
+   board, not on the demo build.
+5. **turing-fleet**, for those who run it — nothing moves it by itself. Set the
+   chart version to the interface version, and `supportedBmcd.max` to the daemon
+   version **before** the boards are updated. Verify the image that runs, not the
+   merge.
 6. **the site** — the editorial entry and whatever pages the change earns;
-   after the release `just refresh`, `just check`, merge; then check the post
-   is live and `/demo/fork/VERSION` and `/demo/fleet/VERSION` name the latest
-   interface tag (rebuilt from the latest release on deploy and hourly).
-7. **tracking** — the Linear issue with reproduction, cause, fix and links,
-   Done only once the boards are flashed.
-8. **the people** — the issue and the thread, drafted in the owner's voice and
-   posted by the owner; an interim comment with the affected range and a
-   workaround before the release, the version and the hardware check after.
+   only after the release exists `just refresh`, `just check`, merge; then check
+   that the post is live and that `/demo/fork/VERSION` and `/demo/fleet/VERSION`
+   name the latest interface tag (rebuilt on deploy and hourly).
+7. **the people** — the issue and the thread, posted by the maintainer. An
+   interim comment with the affected range and a workaround is worth it before
+   the release; the last comment names the version and the hardware check.
