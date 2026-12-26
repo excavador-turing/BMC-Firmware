@@ -16,7 +16,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [v2.68.0] — 2026-12-26
 
 **You can manage the board's SSH keys on the Security page and with `tpi`, without
-editing a file on the board.**
+editing a file on the board.** Daniel Steinhauf ([@danste22](https://github.com/danste22))
+made it a part of the hardening plan
+([discussion 173](https://github.com/excavador-turing/BMC-Firmware/discussions/173)),
+agreed with us how it should work, and left the building to us. Thank you.
 
 The update file is 32.0 MB; v2.67.1 was 31.9 MB. Linux 6.18.67 and Buildroot
 2025.02.20 are unchanged.
