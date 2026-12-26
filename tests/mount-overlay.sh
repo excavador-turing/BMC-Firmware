@@ -42,5 +42,20 @@ else
 	bad "the factory image bakes log 16 MiB and overlay 32 MiB"
 fi
 
+# The hunk counts have to match the added lines. A short count makes patch
+# drop the size lines, and genimage then refuses factory_log.ext4.
+patched=$(mktemp)
+cp tp2bmc/board/tp2bmc/genimage.cfg "$patched"
+if patch -s "$patched" < tp2bmc/board/tp2bmc/factory_overlay_conf.diff &&
+	grep -q 'image factory_log.ext4' "$patched" &&
+	grep -q 'size = 16M' "$patched" &&
+	grep -q 'image factory_overlay.ext4' "$patched" &&
+	grep -q 'size = 32M' "$patched"; then
+	ok "the factory genimage patch keeps both image sizes"
+else
+	bad "the factory genimage patch keeps both image sizes"
+fi
+rm -f "$patched"
+
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

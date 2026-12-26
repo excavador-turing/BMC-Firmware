@@ -8,7 +8,7 @@ index 37a90c51..e97aee89 100644
  	hdimage {
  		partition-table-type = "hybrid"
  		gpt-location = 992K
-@@ -27,9 +27,22 @@ image tp2-bmc-firmware-sdcard.img {
+@@ -27,9 +27,34 @@ image tp2-bmc-firmware-sdcard.img {
  		# Equivalent to 370 LEBs of NAND:
  		size = 45880K
  	}
