@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.69.0] — 2026-12-27
+
 **The board can get its HTTPS certificate from your own certificate authority, and
 renews it by itself.** Kellen Renshaw ([@KellenRenshaw](https://github.com/KellenRenshaw))
 told us how their setup with OpenBao works and offered to test
