@@ -3,6 +3,10 @@
 DAEMON="rsyslogd"
 PIDFILE="/var/run/$DAEMON.pid"
 IMPORT=${IMPORT:-/usr/sbin/import-syslog-collector}
+# /run is a tmpfs. rsyslog.conf names these directories, and rsyslogd -N1
+# refuses a missing work directory. Create them on every start.
+WORK=${WORK:-/run/rsyslog}
+RUN_D=${RUN_D:-/run/rsyslog.d}
 
 RSYSLOGD_ARGS=""
 
@@ -11,6 +15,10 @@ RSYSLOGD_ARGS=""
 
 start() {
 	printf 'Starting %s: ' "$DAEMON"
+	if ! mkdir -p "$WORK" "$RUN_D"; then
+		echo "FAIL"
+		return 1
+	fi
 	"$IMPORT" || true
 	# shellcheck disable=SC2086 # we need the word splitting
 	start-stop-daemon -S -q -p "$PIDFILE" -x "/usr/sbin/$DAEMON" \

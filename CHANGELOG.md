@@ -24,6 +24,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/etc/default/syslogd` is taken over on the first start. `preinit` and
   `mount_overlay` write their lines to `/dev/kmsg` so they are in the log
   after rsyslog starts.
+- **rsyslog's work directories are created at start.** `/run` is a tmpfs, so
+  `/run/rsyslog` and `/run/rsyslog.d` are gone after every boot.
+  `S01rsyslogd` creates them before the daemon starts. Without them,
+  `rsyslogd -N1` refuses the configuration, and the collector cannot be read
+  or changed.
+- **A collector bmcd already owns is not imported again.** After bmcd takes
+  over a hand-set `-R`, the next boot used to write `50-hand-set.conf` again
+  from `/etc/default/syslogd`. Both that file and `50-collector.conf` then
+  forwarded, and every line arrived twice.
 
 ## [v2.69.0] — 2026-12-27
 
