@@ -1,7 +1,8 @@
 #!/bin/sh
 #
 # Rotate one system-log file when rsyslog says it has reached its size limit.
-# rsyslog passes the current file name as the last argument.
+# The file name is the first argument. This rsyslog calls the command
+# without appending the file name, so rsyslog.conf names the file itself.
 #
 # Two rotated copies are kept: FILE.1 is the previous file, FILE.2 the one
 # before that. FILE.2 is dropped. rsyslog then opens FILE again.

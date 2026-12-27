@@ -145,7 +145,11 @@ if grep -q '/var/log/syslog' "$conf" &&
 	grep -q '/var/log/kern.log' "$conf" &&
 	grep -q '/var/log/bmcd.log' "$conf" &&
 	grep -q 'PermitNonKernelFacility="on"' "$conf" &&
-	grep -q 'workDirectory="/run/rsyslog"' "$conf"; then
+	grep -q 'workDirectory="/run/rsyslog"' "$conf" &&
+	grep -q 'rotation.sizeLimitCommand="/usr/sbin/rotate-log /var/log/auth.log"' "$conf" &&
+	grep -q 'rotation.sizeLimitCommand="/usr/sbin/rotate-log /var/log/bmcd.log"' "$conf" &&
+	grep -q 'rotation.sizeLimitCommand="/usr/sbin/rotate-log /var/log/kern.log"' "$conf" &&
+	grep -q 'rotation.sizeLimitCommand="/usr/sbin/rotate-log /var/log/syslog"' "$conf"; then
 	ok "rsyslog.conf writes the four Debian-style files"
 else
 	bad "rsyslog.conf writes the four Debian-style files"

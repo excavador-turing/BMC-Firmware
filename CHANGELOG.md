@@ -47,6 +47,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   over a hand-set `-R`, the next boot used to write `50-hand-set.conf` again
   from `/etc/default/syslogd`. Both that file and `50-collector.conf` then
   forwarded, and every line arrived twice.
+- **Log rotation names the file to rotate.** rsyslog 8.2412 calls
+  `rotation.sizeLimitCommand` without the file name. `rotate-log` then
+  exited, and a log file that reached 128 KiB stopped growing and was not
+  rotated.
 
 ### Components
 
