@@ -53,6 +53,7 @@ for about 20 seconds when the BMC restarts; they keep running.
   image no longer has; they now run in the shell of the image
   ([#285](https://github.com/excavador-turing/BMC-Firmware/issues/285)). Not yet tried
   on a board.
+- `mount_overlay` passes the shell checker.
 
 ### Components
 
