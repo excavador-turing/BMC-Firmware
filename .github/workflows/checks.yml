@@ -496,7 +496,7 @@ jobs:
   # could not stop anything.
   #
   # A rule about what a release contains has to be enforced by the workflow
-  # that makes the release. It is a `needs:` of the build job now (SQU-203).
+  # that makes the release. It is a `needs:` of the build job now.
 
   # The board's own certificate is what protects the password typed into the
   # login page on the management LAN, and the script that issues it can, if it

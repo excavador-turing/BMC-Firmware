@@ -22,8 +22,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# The guide this points at moved with the site (turing.excavador.xyz has been
-# dead since SQU-189 and every release published since has carried a 502).
+# The guide this points at moved with the site (the site's old address is dead,
+# and every release published in the meantime carried a 502).
 DOCS = "https://turingpi.xyz"
 
 PREAMBLE = """Turing Pi 2 BMC firmware, built from the `hive` branch.
