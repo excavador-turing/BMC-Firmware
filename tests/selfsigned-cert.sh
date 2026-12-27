@@ -42,7 +42,7 @@ first=$(fp); sh "$SCRIPT" >/dev/null 2>&1
 
 echo "3. an operator's certificate from some other CA"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes \
-  -subj "/CN=bmc-1.haarlem.lan" -days 1 -keyout "$K" -out "$C" >/dev/null 2>&1
+  -subj "/CN=bmc-1.example.lan" -days 1 -keyout "$K" -out "$C" >/dev/null 2>&1
 theirs=$(fp)
 out=$(sh "$SCRIPT" 2>&1)
 [ "$(fp)" = "$theirs" ] && ok "never replaces a certificate it did not issue" || bad "DESTROYED the operator's certificate"

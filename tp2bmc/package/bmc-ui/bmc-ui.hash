@@ -27,9 +27,9 @@
 # interfaces are now aliases onto a file generated from the openapi.json that
 # bmcd publishes, and CI regenerates and diffs so a hand edit or a pin moved
 # without regenerating fails there rather than on a board. v3.19.0 removes
-# the maskrom warning from the flash page: SQU-105 landed and the claim it
-# made -- that a flash hits whichever module answered first -- was disproved
-# on the board with two modules in maskrom at once. v3.20.0 gives the Nodes
+# the maskrom warning from the flash page: the fix landed and the claim the
+# warning made -- that a flash hits whichever module answered first -- was
+# disproved on the board with two modules in maskrom at once. v3.20.0 gives the Nodes
 # page a two-by-two grid -- four full-width stacked rows scrolled on a 1080p
 # screen with a third of the width empty -- and adds the demo mode that
 # answers from captured fixtures, which is what turingpi.xyz serves. v3.21.0
@@ -70,8 +70,8 @@
 # The feature: the picker lists what is on the board's card, with sizes, and
 # says which entries can be written to a module -- `flashable` and `reason`
 # as the daemon sends them, never a filename check in the interface. Measured
-# on bmc-1 through a browser: 16 entries, 2 flashable, 14 refused with
-# reasons like "BMC firmware, not a node image".
+# on one of our boards through a browser: 16 entries, 2 flashable, 14 refused
+# with reasons like "BMC firmware, not a node image".
 #
 # Measured 2026-09-12: 578647 bytes, downloaded from the release and summed
 # from those bytes. It agrees with the release's own SHA256SUMS, which is a
@@ -85,7 +85,7 @@
 # temperature was two tabs away on Settings inside the fan card -- a READING
 # filed with a CONTROL. It is a row there now, with the fan's step and the trip
 # that explains it: "53.8 °C  fan step 5 of 6  above the 45 °C trip", read off
-# bmc-1. The slider stays on Settings.
+# one of our boards. The slider stays on Settings.
 #
 # The console's explanation named a rejected session token and a daemon too old
 # to serve the endpoint. Measured on a fresh login, the browser reports
@@ -105,8 +105,8 @@
 # certificate was never involved: the browser has always talked to its own
 # origin and never to a board. Holding a token and being able to open a socket
 # are different questions; through the gateway the browser presents nothing and
-# the identity is attached on a hop it is not part of. Proved against bmc-1
-# through a stand-in for Envoy: 101 Switching Protocols, subprotocol
+# the identity is attached on a hop it is not part of. Proved against one of
+# our boards through a stand-in for Envoy: 101 Switching Protocols, subprotocol
 # bmcd.serial.v1, and "connected" in headless Chrome with zero console errors.
 #
 # The access card needs bmcd 2.36.0. On an older daemon it hides itself -- and

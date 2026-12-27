@@ -650,7 +650,7 @@ jobs:
       # a release is actually written. Until now the body was a fixed
       # paragraph in this file: v2.28.0 and v2.32.0, four days and fourteen
       # entries apart, published byte-identical notes, and both linked
-      # turing.excavador.xyz, which has answered 502 since the docs moved.
+      # the site's old address, which has answered 502 since the docs moved.
       #
       # It runs BEFORE the release step so a standard tag with no changelog
       # section fails here, with nothing published, rather than after the
