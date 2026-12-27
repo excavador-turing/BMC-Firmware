@@ -1,7 +1,7 @@
-#!/bin/bash
+#!/bin/sh
 
 set -e
-source helpers.sh
+. ./helpers.sh
 confirm "Do you see video on the HDMI monitor?"
 
 tpi power on > /dev/null

@@ -1,6 +1,6 @@
-#!/bin/bash
+#!/bin/sh
 
-source node_helpers.sh
+. ./node_helpers.sh
 
 # NVMe drive
 assert_pci_devices "4" "1"

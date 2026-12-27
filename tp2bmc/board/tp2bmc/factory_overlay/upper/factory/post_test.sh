@@ -1,8 +1,8 @@
-#!/bin/bash
-source helpers.sh
+#!/bin/sh
+. ./helpers.sh
 shutdown="sudo shutdown 0"
 
-for n in {1..4}
+for n in 1 2 3 4
 do
     echo "$RK1_USERNAME" > "/dev/ttyS${n}"
     sleep 0.2
@@ -10,7 +10,7 @@ do
     #sleep 2
 done
 
-for n in {1..4}
+for n in 1 2 3 4
 do
     echo "$shutdown" > "/dev/ttyS${n}"
     echo "$RK1_PASSWORD" > "/dev/ttyS${n}"

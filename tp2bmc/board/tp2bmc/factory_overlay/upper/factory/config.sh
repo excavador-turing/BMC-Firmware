@@ -1,4 +1,6 @@
-#!/bin/bash
+#!/bin/sh
+# Settings only: every variable here is read by the scripts that source this file.
+# shellcheck disable=SC2034
 
 PRODUCT_NAME="TuringPi2"
 PRODUCT_SERIAL_PREFIX=""
