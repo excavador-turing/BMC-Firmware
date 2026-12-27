@@ -20,6 +20,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ([@danste22](https://github.com/danste22),
   [#285](https://github.com/excavador-turing/BMC-Firmware/issues/285)). Thank you.
 
+### Components
+
+- **bmcd 2.58.0**, from 2.57.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.58.0/CHANGELOG.md)).
+- **BMC-UI 4.15.0**, from 4.14.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.15.0/CHANGELOG.md)).
+
 ## [v2.69.0] — 2026-12-27
 
 **The board can get its HTTPS certificate from your own certificate authority, and
