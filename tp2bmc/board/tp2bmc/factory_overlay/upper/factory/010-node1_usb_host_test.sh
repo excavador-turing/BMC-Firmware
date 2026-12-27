@@ -1,8 +1,8 @@
-#!/bin/bash
-source node_helpers.sh
+#!/bin/sh
+. ./node_helpers.sh
 
 return_code=1
-for i in {1..20}; do
+for _ in $(seq 1 20); do
     devices=$(get_usb_devices "1")
     if echo "$devices" | grep -q "ID ${BMC_OTG}"; then
         return_code=0

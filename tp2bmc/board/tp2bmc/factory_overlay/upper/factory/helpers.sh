@@ -1,6 +1,6 @@
-#!/bin/bash
+#!/bin/sh
 
-source config.sh
+. ./config.sh
 
 try_again() {
     if [ -n "$1" ]; then
@@ -9,16 +9,14 @@ try_again() {
 
     while true; do
         read -p "Do you want to try again? [Y/n]: " -r REPLY
-        # If the user presses Enter or types 'y'/'Y'
-        if [[ -z "$REPLY" || "$REPLY" =~ ^[Yy]$ ]]; then
-            return 0
-        # If the user types 'n'/'N'
-        elif [[ "$REPLY" =~ ^[Nn]$ ]]; then
-            return 1
-        else
+        case "$REPLY" in
+            # If the user presses Enter or types 'y'/'Y'
+            ''|[Yy]) return 0 ;;
+            # If the user types 'n'/'N'
+            [Nn]) return 1 ;;
             # Prompt the user to try again for invalid input
-            echo "Invalid input, please try again."
-        fi
+            *) echo "Invalid input, please try again." ;;
+        esac
     done
 }
 
@@ -30,16 +28,14 @@ confirm() {
 
     while true; do
         read -p "=> $question [Y/n]: " -r REPLY
-        # If the user presses Enter or types 'y'/'Y'
-        if [[ -z "$REPLY" || "$REPLY" =~ ^[Yy]$ ]]; then
-            return 0
-        # If the user types 'n'/'N'
-        elif [[ "$REPLY" =~ ^[Nn]$ ]]; then
-            return 1
-        else
+        case "$REPLY" in
+            # If the user presses Enter or types 'y'/'Y'
+            ''|[Yy]) return 0 ;;
+            # If the user types 'n'/'N'
+            [Nn]) return 1 ;;
             # Prompt the user to try again for invalid input
-            echo "Invalid input, please try again."
-        fi
+            *) echo "Invalid input, please try again." ;;
+        esac
     done
 }
 
@@ -58,7 +54,8 @@ send_command() {
     fi
 
     local node_ip_var="NODE${n}_IP"
-    local node_ip_value=$(eval echo \$$node_ip_var)
+    local node_ip_value
+    node_ip_value=$(eval echo \$$node_ip_var)
 
     retries=0
     while true; do
@@ -68,7 +65,7 @@ send_command() {
             echo "$output"
             return $return_code
         fi
-        (( retries += 1 ))
+        retries=$((retries + 1))
         if [ $retries -eq 500 ]; then
             break
         fi
@@ -85,19 +82,20 @@ uart_output_node() {
 wait_until_booted() {
     local node="$1"
     local node_ip_var="NODE${n}_IP"
-    local node_ip_value=$(eval echo \$$node_ip_var)
+    local node_ip_value
+    node_ip_value=$(eval echo \$$node_ip_var)
 
     local HOST="$node_ip_value"
     #local INTERVAL=5
     #local END_TIME=$((SECONDS + PING_TIMEOUT))
 
     local counter=$PING_TIMEOUT
-    while ! ping -c 1 -W 1 $HOST &> /dev/null; do
+    while ! ping -c 1 -W 1 $HOST > /dev/null 2>&1; do
         if [ $counter -eq 0 ]; then
             echo "Error: node $node ($HOST) is not reachable within $PING_TIMEOUT seconds.">&2
             return 1
         fi
         #sleep $INTERVAL
-        ((counter--))
+        counter=$((counter - 1))
     done
 }

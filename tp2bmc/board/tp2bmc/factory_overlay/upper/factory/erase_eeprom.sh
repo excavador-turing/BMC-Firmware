@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 
 set -e
 eeprom=$(ls /sys/bus/i2c/devices/*/eeprom)
