@@ -1,13 +1,13 @@
-#!/bin/bash
+#!/bin/sh
 
-source node_helpers.sh
+. ./node_helpers.sh
 
 #tpi advanced msd --node 2 >/dev/null
 #tpi usb device --node 2 > /dev/null
 
 return_code=1
 
-for i in {1..5}; do
+for _ in 1 2 3 4 5; do
     devices=$(get_usb_devices "1")
     if echo "$devices" | grep -q "ID ${RK1_USB}"; then
         #echo -e "\tUSB_DEV => OK"

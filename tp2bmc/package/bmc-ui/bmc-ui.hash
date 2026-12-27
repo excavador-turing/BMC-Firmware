@@ -473,3 +473,8 @@ sha256  97b167a2b3736c225dbbbdbb72d7643ce8078b61acbaac88d2cc20510c9a1694  bmc-ui
 # https://github.com/excavador-turing/BMC-UI/releases/tag/v4.14.0
 # Downloaded from the release and summed, equal to its SHA256SUMS, 2026-12-26.
 sha256  11ac576b42e1ae53ab91df3c26d37f8507602d0699587be8a907273942012a36  bmc-ui-v4.14.0.tar.gz
+#
+# BMC-UI v4.15.0, from 4.14.0. Moved by scripts/pins.py; what changed:
+# https://github.com/excavador-turing/BMC-UI/releases/tag/v4.15.0
+# Downloaded from the release and summed, equal to its SHA256SUMS, 2026-12-27.
+sha256  dedf2d4bcbbad60599841b833ffe28dc223bdf9d67d02e96e268fe4b67c47a96  bmc-ui-v4.15.0.tar.gz

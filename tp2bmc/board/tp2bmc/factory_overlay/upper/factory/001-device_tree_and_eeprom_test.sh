@@ -1,6 +1,6 @@
-#!/bin/bash
+#!/bin/sh
 
-source config.sh
+. ./config.sh
 
 eeprom=$(ls /sys/bus/i2c/devices/*/eeprom)
 result=$(dd if="$eeprom" bs=1 skip=8 count=2 2>/dev/null | hexdump -e '1/1 "%02x"')
