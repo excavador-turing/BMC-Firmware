@@ -21,6 +21,19 @@ BolverBlitz ([@BolverBlitz](https://github.com/BolverBlitz)) wrote the checksum 
 for uploads ([BMC-UI #95](https://github.com/excavador-turing/BMC-UI/pull/95)).
 Thank you both.
 
+The update file is 32.3 MB; v2.68.0 was 32.0 MB. Linux 6.18.67 and Buildroot
+2025.02.20 are unchanged.
+
+Tested by us on two v2.5.2 boards, both updated from v2.68.0: the image passed every
+check of the promotion gate, and all eight nodes kept their power. With `tpi` we
+turned on automatic certificates on both boards, with OpenBao as the certificate
+authority. Each board got a certificate for two names and its address, then renewed it
+when we asked, kept its key and did not restart. On one board we also restarted the
+BMC: the certificate and the settings were still there. A renewal that the board
+starts by itself, an authority that is away, and step-ca were tested in containers,
+not on a board. The certificate card and the checksum check were tested in a browser,
+not on a board. **We did not test this firmware on a v2.4 board.**
+
 ### Added
 
 - **Automatic certificates (ACME) from your own certificate authority**, for example
