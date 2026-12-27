@@ -1,10 +1,12 @@
-#!/bin/bash
-source helpers.sh
+#!/bin/sh
+. ./helpers.sh
 
+# shellcheck disable=SC2010  # disabled test, kept as it was
 get_latest_device_sys() {
     ls -lt /sys/class/block | grep -v 'total' | head -n 1
 }
 
+# shellcheck disable=SC2034  # file1..3 are only read by the commented check below
 verify_msd_connection() {
     partition="$1"
     file1="$2"
@@ -39,9 +41,10 @@ verify_msd_connection() {
 tpi power off > /dev/null
 last_added_device=$(get_latest_device_sys)
 
-for n in {1..4}
+for n in 1 2 3 4
 do
     res=$(tpi advanced msd --node "${n}")
+    # shellcheck disable=SC2034  # never read
     exit_code=$?
     sleep 3
     new_block=$(get_latest_device_sys)

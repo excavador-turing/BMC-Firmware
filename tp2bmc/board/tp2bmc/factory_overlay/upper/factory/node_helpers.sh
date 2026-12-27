@@ -1,7 +1,9 @@
-#!/bin/bash
+#!/bin/sh
 
-source helpers.sh
+. ./helpers.sh
+# shellcheck disable=SC2034  # read by the 010 tests, which source this file
 BMC_OTG="08de:1234"
+# shellcheck disable=SC2034  # read by the 010 tests, which source this file
 RK1_USB="2207:350b"
 LTE_MODEM="2c7c:0125"
 
@@ -25,8 +27,9 @@ get_pci_devices() {
 assert_pci_devices() {
     local node="$1"
     local count="$2"
-    local pcie_devices=$(get_pci_devices "$node")
-    local lte_modem=$(send_command $node "lsusb" | grep "$LTE_MODEM" | awk '{for(i=3;i<=NF;i++) printf $i" "; print ""}')
+    local pcie_devices lte_modem
+    pcie_devices=$(get_pci_devices "$node")
+    lte_modem=$(send_command $node "lsusb" | grep "$LTE_MODEM" | awk '{for(i=3;i<=NF;i++) printf $i" "; print ""}')
     #echo 1
     #local pcie_devices=$(get_pci_devices "$node")
     #echo 2
@@ -37,14 +40,15 @@ assert_pci_devices() {
     lte_modems=$(echo -e "${lte_modem}" | grep -v '^$')
 
     line_count=0
+    # shellcheck disable=SC2034  # set but never read
     return_code=0
 
     if [ -n "$pcie_devices" ]; then
-        (( line_count += $(echo "$pcie_devices" | wc -l) ))
+        line_count=$((line_count + $(echo "$pcie_devices" | wc -l)))
     fi
 
     if [ -n "$lte_modems" ]; then
-        (( line_count += $(echo "$lte_modems" | wc -l) ))
+        line_count=$((line_count + $(echo "$lte_modems" | wc -l)))
     fi
 
     if [ $line_count -ne 0 ]; then
@@ -61,7 +65,8 @@ assert_pci_devices() {
 assert_usb_devices() {
     local node="$1"
     local usb_count="$2"
-    local usb_devices=$(get_usb_devices "$node")
+    local usb_devices
+    usb_devices=$(get_usb_devices "$node")
 
     if [ -z "$usb_devices" ]; then
         line_count=0
@@ -79,7 +84,8 @@ assert_usb_devices() {
 assert_sata_devices() {
     local node="$1"
     local count="$2"
-    local devices=$(get_sata_devices "$node")
+    local devices
+    devices=$(get_sata_devices "$node")
 
     if [ -z "$devices" ]; then
         line_count=0
@@ -100,9 +106,10 @@ print_usb_names() {
     echo -e "\tUSB devices:"
     # Loop through each line and print the name of the USB device
     echo "$usb_devices" | while IFS= read -r line; do
-    local dev=$(echo "$line" | awk '{for(i=7;i<=NF;i++) printf $i" "; print ""}')
+    local dev
+    dev=$(echo "$line" | awk '{for(i=7;i<=NF;i++) printf $i" "; print ""}')
     echo -e "\t\t${counter}. ${dev}"
-    ((counter++))
+    counter=$((counter + 1))
 done
 }
 
@@ -111,9 +118,10 @@ print_pci_names() {
     local counter=1
     echo -e "\tDevices:"
     echo "$pci_devices" | while IFS= read -r line; do
-    local dev=$(echo "$line" | awk '{for(i=5;i<=NF;i++) printf $i" "; print ""}')
+    local dev
+    dev=$(echo "$line" | awk '{for(i=5;i<=NF;i++) printf $i" "; print ""}')
     echo -e "\t\t${counter}. ${dev}"
-    ((counter++))
+    counter=$((counter + 1))
 done
 }
 
@@ -123,7 +131,7 @@ print_sata_drives() {
     echo -e "\tSATA:"
     echo "$sata_devices" | while IFS= read -r line; do
     echo -e "\t\t${counter}. ${line}"
-    ((counter++))
+    counter=$((counter + 1))
 done
 }
 

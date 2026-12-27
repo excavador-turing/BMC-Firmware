@@ -1,6 +1,6 @@
-#!/bin/bash
+#!/bin/sh
 
-source helpers.sh
+. ./helpers.sh
 
 # Define color codes
 RED='\033[0;31m'
@@ -8,13 +8,13 @@ GREEN='\033[0;32m'
 YELLOW='\033[0;33m'
 BLUE='\033[0;34m'
 MAGENTA='\033[0;35m'
+# shellcheck disable=SC2034  # part of the palette, not used yet
 CYAN='\033[0;36m'
 GRAY='\033[0;90m'
 NC='\033[0m' # No Color
 
 # Define the directory to search
 TEST_DIR="/factory"
-NON_EXECUTABLE_FILES=()
 EXIT_CODE=0
 
 echo -e "\n\n${RED}TURING PI FACTORY TESTING STARTED${NC}"
@@ -34,7 +34,7 @@ print_passed() {
     local add_to=${2:-test_results}
     str=$(echo -e "  [${test_id}] ${GREEN}PASSED${NC}")
     echo "$str"
-    eval "$add_to+=\"\$str\"$'\n'"
+    eval "$add_to=\"\${$add_to}\$str\"$'\n'"
 }
 
 print_failed() {
@@ -43,7 +43,7 @@ print_failed() {
     local add_to=${3:-test_results}
     str=$(echo -e "  [${test_id}] ${RED}FAILED${NC}    ${context}")
     echo "$str"
-    eval "$add_to+=\"\$str\"$'\n'"
+    eval "$add_to=\"\${$add_to}\$str\"$'\n'"
 }
 
 print_not_ran() {
@@ -51,7 +51,7 @@ print_not_ran() {
     local add_to=${2:-test_results}
     str=$(echo -e "  [${test_id}] ${GRAY}not ran${NC}")
     echo "$str"
-    eval "$add_to+=\"\$str\"$'\n'"
+    eval "$add_to=\"\${$add_to}\$str\"$'\n'"
 }
 
 try_run_test() {
@@ -128,7 +128,7 @@ while true; do
 
     if ! confirm "Try again?"; then
         echo "Please wait, shutting down the nodes safely..."
-        bash post_test.sh
+        sh post_test.sh
         echo "You can disconnect power now"
         exit 1
     fi
@@ -405,12 +405,12 @@ while true; do
 
     if ! confirm "Try again?"; then
         echo "Please wait, shutting down the nodes safely..."
-        bash post_test.sh
+        sh post_test.sh
         echo "You can disconnect power now"
         exit 1
     fi
-    
-    
+
+
     if [ "$node1_not_ok" -eq 1 ] || [ "$node2_not_ok" -eq 1 ] || [ "$node3_not_ok" -eq 1 ] || [ "$node4_not_ok" -eq 1 ]; then
         run_test_005=1
     fi
@@ -421,7 +421,7 @@ while true; do
     
 done
 
-source install_official_firmware.sh
+. ./install_official_firmware.sh
 wait
 
 echo -e "${GREEN}ALL TESTS PASSED${NC}"

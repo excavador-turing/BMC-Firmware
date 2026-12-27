@@ -1,7 +1,7 @@
-#!/bin/bash
+#!/bin/sh
 
-source helpers.sh
-source config.sh
+. ./helpers.sh
+. ./config.sh
 
 
 retrieve_ip_from_uart() {
@@ -35,7 +35,8 @@ get_ip_and_ping() {
     fi
 
     local node_ip_var="NODE${n}_IP"
-    local node_ip_value=$(eval echo \$$node_ip_var)
+    local node_ip_value
+    node_ip_value=$(eval echo \$$node_ip_var)
 
     if [ -z "$node_ip_value" ]; then
         echo -e "\tnode ${n}: getting ip from uart"

@@ -13,6 +13,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The tests on the factory card start again. Their scripts needed `bash`, which the
+  image no longer has; they now run in the shell of the image. Found by danste22
+  ([@danste22](https://github.com/danste22),
+  [#285](https://github.com/excavador-turing/BMC-Firmware/issues/285)). Thank you.
+
 ## [v2.69.0] — 2026-12-27
 
 **The board can get its HTTPS certificate from your own certificate authority, and
