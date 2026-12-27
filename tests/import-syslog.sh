@@ -17,6 +17,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
 
 export DEFAULT="$work/syslogd" DROPIN="$work/50-hand-set.conf"
+export SETTINGS="$work/syslog.json" COLLECTOR="$work/50-collector.conf"
 
 # No file: nothing written.
 rm -f "$DEFAULT" "$DROPIN"
@@ -42,7 +43,27 @@ else
 	bad "a hand-set -R becomes a UDP collector: $(cat "$DROPIN" 2>/dev/null)"
 fi
 
+# bmcd already owns the collector: do not write the hand-set file again.
+rm -f "$DROPIN" "$SETTINGS" "$COLLECTOR"
+printf 'SYSLOGD_ARGS="-R logs.example:514"\n' > "$DEFAULT"
+printf '{}\n' > "$SETTINGS"
+if "$SCRIPT" && [ ! -e "$DROPIN" ]; then
+	ok "a collector bmcd already owns is not imported again"
+else
+	bad "a collector bmcd already owns is not imported again"
+fi
+
+rm -f "$DROPIN" "$SETTINGS" "$COLLECTOR"
+printf 'SYSLOGD_ARGS="-R logs.example:514"\n' > "$DEFAULT"
+printf 'action()\n' > "$COLLECTOR"
+if "$SCRIPT" && [ ! -e "$DROPIN" ]; then
+	ok "an existing bmcd collector file is left alone"
+else
+	bad "an existing bmcd collector file is left alone"
+fi
+
 # Existing drop-in is kept.
+rm -f "$SETTINGS" "$COLLECTOR"
 printf 'keep\n' > "$DROPIN"
 printf 'SYSLOGD_ARGS="-R other.example:514"\n' > "$DEFAULT"
 if "$SCRIPT" && grep -q keep "$DROPIN"; then

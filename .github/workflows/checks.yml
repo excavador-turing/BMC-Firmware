@@ -63,6 +63,7 @@ jobs:
           dash tests/varlog.sh
           dash tests/rotate-log.sh
           dash tests/import-syslog.sh
+          dash tests/rsyslog-start.sh
           dash tests/mount-overlay.sh
 
       - name: contract tests (busybox ash, as on the board)
@@ -84,6 +85,7 @@ jobs:
           busybox ash tests/varlog.sh
           busybox ash tests/rotate-log.sh
           busybox ash tests/import-syslog.sh
+          busybox ash tests/rsyslog-start.sh
           busybox ash tests/mount-overlay.sh
 
       # The gate is only as good as its ability to say no. If a mutation that
@@ -508,6 +510,7 @@ jobs:
             tests/rotate-log.sh \
             tests/rsyslog-conf.sh \
             tests/import-syslog.sh \
+            tests/rsyslog-start.sh \
             tests/mount-overlay.sh \
             tp2bmc/package/bmcd/generate_self_signedx509.sh \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00sysrq \

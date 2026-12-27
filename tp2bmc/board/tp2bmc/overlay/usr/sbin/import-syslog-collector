@@ -8,9 +8,15 @@ set -eu
 
 DEFAULT=${DEFAULT:-/etc/default/syslogd}
 DROPIN=${DROPIN:-/etc/rsyslog.d/50-hand-set.conf}
+# Once bmcd owns the collector, the hand-set drop-in must stay gone.
+# Otherwise the next boot writes it again, and both files forward.
+SETTINGS=${SETTINGS:-/etc/bmcd/syslog.json}
+COLLECTOR=${COLLECTOR:-/etc/rsyslog.d/50-collector.conf}
 
 [ -r "$DEFAULT" ] || exit 0
 [ ! -e "$DROPIN" ] || exit 0
+[ ! -e "$SETTINGS" ] || exit 0
+[ ! -e "$COLLECTOR" ] || exit 0
 
 # Last SYSLOGD_ARGS= line wins. Read, do not source: a typo must not stop boot.
 args=$(sed -n 's/^[[:space:]]*SYSLOGD_ARGS=["'\'']\{0,1\}\(.*\)["'\'']\{0,1\}[[:space:]]*$/\1/p' "$DEFAULT" | tail -n 1)
