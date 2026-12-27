@@ -7,7 +7,7 @@
 # the others, and calls that a name conflict.
 #
 # The result is a reload storm: 825 config reloads in twelve seconds, measured
-# on 2026-09-09. Each reload leaks (SQU-175), which is what consumed the board
+# on 2026-09-09. Each reload leaks, which is what consumed the board
 # twice that day, and the log spam lands in /var/log on a 58 MB tmpfs.
 #
 # So the rule is one interface, never zero and never several. Which one is

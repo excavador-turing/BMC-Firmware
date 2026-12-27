@@ -1,0 +1,21 @@
+#!/bin/sh
+# Apply only a previously confirmed, complete six-port policy on boot.
+# No eval, and no retry of a partial or unrecognised transaction.
+set -eu
+[ "${1:-}" = start ] || exit 0
+dev=/sys/bus/platform/devices/ethernet-switch/tp2_qos
+[ -e "$dev" ] || dev=/sys/bus/platform/devices/switch@smi/tp2_qos
+file=/etc/tp2/qos.conf
+[ -s "$file" ] && [ -w "$dev" ] || exit 0
+[ "$(wc -c < "$file")" -lt 256 ] || exit 1
+cfg=$(cat "$file")
+printf '%s\n' "$cfg" > "$dev" || exit 1
+state=$(cat "$dev")
+header=$(printf '%s\n' "$state" | head -n 1)
+[ "$(printf '%s\n' "$state" | tail -n +2)" = "$cfg" ] || exit 1
+case "$header" in
+    "pending "*) id=${header##* };;
+    *) exit 1;;
+esac
+case "$id" in ''|*[!0-9]*) exit 1;; esac
+printf 'confirm %s\n' "$id" > "$dev"

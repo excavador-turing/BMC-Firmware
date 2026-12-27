@@ -31,6 +31,8 @@ Turing Pi 2, revision v2.4, v2.5, v2.5.1 and v2.5.2.
 
 We test releases on two v2.5.2 boards. We have no v2.4 board, so v2.4 gets less
 testing. The [changelog](CHANGELOG.md) says what was tested for each release.
+Do you have a v2.4 board?
+[Help us test](https://github.com/excavador-turing/BMC-Firmware/discussions/283).
 
 What is different on v2.4:
 

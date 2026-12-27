@@ -21,7 +21,7 @@
 #   * No -days, so openssl's default of 30 applies, and the script only ever
 #     regenerated when a file was MISSING. A board left running served an
 #     expired certificate for as long as it stayed up. One in this estate did
-#     exactly that for over a year (SQU-115).
+#     exactly that for over a year.
 #   * RSA 4096 on a board with ~87 MB of usable RAM, for a key that protects a
 #     LAN login. P-384 is stronger per bit, faster to generate and far smaller.
 #   * The pair check used `openssl rsa -noout -modulus`, which fails on any key

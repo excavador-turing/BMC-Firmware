@@ -49,6 +49,11 @@ On a real board, with the candidate and not with a local build:
 - what the changelog says is fixed is fixed, on the board;
 - the changelog says which board revisions this was tested on, and which not.
 
+For v2.4 boards, write a short post in
+[the discussion for testers](https://github.com/excavador-turing/BMC-Firmware/discussions/283)
+for each candidate: what is new, and how to check it. Do not wait for an answer
+unless the change can cut node power on v2.4. Thank the testers in the changelog.
+
 ## "Every pin is the latest"
 
 `tests/pins-are-current.sh` refuses a firmware tag when a component is newer

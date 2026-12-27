@@ -120,6 +120,13 @@ hardware, not on a board. **We did not test this firmware on a v2.4 board.**
 
 ### Added
 
+- **Hardware active-backup for ge0 and ge1.** The RTL8370MB forwards on
+  the member selected by Linux bonding and blocks the standby port. The
+  daemon can detect this support through `tp2_active_backup`.
+- **Switch traffic counters and port QoS on the RTL8370MB.** The driver
+  exposes timestamped byte counters and a timed trial for rate limits and
+  priorities. At boot, the board restores the last confirmed six-port policy
+  from `/etc/tp2/qos.conf`.
 - **SSH keys can be managed without editing a file on the board.** The Security page
   has an "SSH keys" card, and `tpi` has `tpi ssh-key list`, `add` and `remove`. A
   key in the list logs in as `root`. Lines that you wrote by hand into
@@ -2004,7 +2011,7 @@ power-cycles the nodes; on a v2.5 they keep running.
 
 - **The Grafana dashboard's description linked to the dead docs host.**
   `dashboards/turingpi-bmc.json` sent readers to the metrics catalogue at
-  `turing.excavador.xyz`, which answers a Cloudflare 502; it now points at
+  the site's old address, which answers a Cloudflare 502; it now points at
   `https://turingpi.xyz/reference/metrics/`. The dashboard is not part of the
   image.
 
@@ -2593,9 +2600,9 @@ Pins bmcd 2.36.3. BMC-UI stays at 3.27.0 and tpi is unchanged.
   console, not even a bootloader banner, because the loader does not use the
   console; nothing on the network; and the BMC reporting the rail on. `tpi usb
   status` cannot separate the two either — it prints the same route for `UsbA`
-  and `Flashing`. Measured on hive-6 on 2026-09-12: twenty minutes spent on a
-  module that looked dead, with the answer sitting unexported in the daemon's
-  own database.
+  and `Flashing`. Measured on one of our nodes on 2026-09-12: twenty minutes
+  spent on a module that looked dead, with the answer sitting unexported in the
+  daemon's own database.
 
 ## [v2.29.0] — 2026-09-12
 
@@ -2603,10 +2610,10 @@ Pins bmcd 2.36.1. BMC-UI stays at 3.27.0 and tpi is unchanged.
 
 ### Fixed
 
-- **Every refusal from the access endpoints answered 500.** Found on bmc-2
-  within the hour of flashing v2.28.0, by asking the board the questions its
-  new guards are supposed to refuse: they all refused, with the right message,
-  and all of them came back `500 Internal Server Error`.
+- **Every refusal from the access endpoints answered 500.** Found on one of
+  our boards within the hour of flashing v2.28.0, by asking the board the
+  questions its new guards are supposed to refuse: they all refused, with the
+  right message, and all of them came back `500 Internal Server Error`.
 
   500 is the canonical retryable status, so a client told 500 for "that
   password is wrong" is invited to retry an answer that will never change, and
@@ -2642,9 +2649,9 @@ Pins bmcd 2.36.0 and BMC-UI 3.27.0; tpi is unchanged and already current.
   Through the gateway the browser presents nothing, and the identity is
   attached on a hop it is not part of.
 
-  Proved against bmc-1 through a stand-in for the gateway — `101 Switching
-  Protocols`, subprotocol `bmcd.serial.v1` — and then "connected" in a real
-  browser with zero console errors.
+  Proved against one of our boards through a stand-in for the gateway — `101
+  Switching Protocols`, subprotocol `bmcd.serial.v1` — and then "connected" in
+  a real browser with zero console errors.
 
 ### Note
 
@@ -2708,7 +2715,7 @@ Everything current: the daemon, the interface and the CLI.
 - **bmcd v2.32.0 → v2.34.0.** Two releases.
 
   **v2.33.0 — a node's USB bus number is not part of its identity, and pinning
-  it refused every flash** (SQU-199). The port check that stops a flash of
+  it refused every flash**. The port check that stops a flash of
   node 2 writing node 1 compared the whole path, bus included, against a bus
   hardcoded to 1. This board pairs an OHCI and an EHCI controller as
   **companions for the same physical ports**, so which bus a device lands on is
@@ -2719,7 +2726,7 @@ Everything current: the daemon, the interface and the CLI.
   modules that were entirely healthy. **Nothing on this board could be flashed
   through the daemon until this release.**
 
-  **v2.34.0 — the daemon can say what is on the microSD card** (SQU-198). Name,
+  **v2.34.0 — the daemon can say what is on the microSD card**. Name,
   size, modified time, and whether each entry could be written to a node.
   `tpi flash --local` already reads images off that card; there was simply no
   way to see what was there, so an operator had to know the path and type it.
@@ -2750,7 +2757,7 @@ TLS, made usable rather than merely present.
 ### Changed
 
 - **bmcd v2.30.0 → v2.32.0: the daemon offers TLS 1.3, with 1.2 as the
-  fallback** (SQU-136). Its acceptor was built from Mozilla's version 4
+  fallback**. Its acceptor was built from Mozilla's version 4
   intermediate profile, which pins the maximum protocol version to TLS 1.2.
   The board's OpenSSL is 3.5.7 and was capable of 1.3 the whole time.
 
@@ -2773,7 +2780,7 @@ TLS, made usable rather than merely present.
   - It was valid for **30 days** — openssl's default, never passed — and only
     ever regenerated when a file was missing. A board left running served an
     expired certificate for as long as it stayed up; one here did for over a
-    year (SQU-115). It now issues for 825 days and reissues 30 days before
+    year. It now issues for 825 days and reissues 30 days before
     expiry, so neither a long uptime nor a month powered off produces an
     expired certificate.
   - It generated **RSA 4096** on a board with about 87 MB of usable RAM. Now
@@ -2810,7 +2817,7 @@ TLS, made usable rather than merely present.
 ### Added
 
 - **bmcd v2.29.0 → v2.30.0: a proxy holding a certificate from a trusted CA
-  can name the human it authenticated** (SQU-136). `tls.client_ca` turns it
+  can name the human it authenticated**. `tls.client_ca` turns it
   on and is absent by default, so a board that never gets one behaves exactly
   as before. `tls.identity_header` says which header carries the name. A name
   without a certificate is nobody, and that rule has a test.
@@ -2837,16 +2844,16 @@ TLS, made usable rather than merely present.
 
 ### Added
 
-- **bmcd v2.28.0 → v2.29.0: `bmcd_firmware_last_promotion_timestamp_seconds`**
-  (SQU-141). The counter beside it says how often the gate reached a verdict;
+- **bmcd v2.28.0 → v2.29.0: `bmcd_firmware_last_promotion_timestamp_seconds`**.
+  The counter beside it says how often the gate reached a verdict;
   this says when the last one was, which is what an alert on "no promotion
   since" needs. Absent rather than wrong when the board's clock cannot be
   trusted, and only UTC is accepted.
 
 ### Removed
 
-- **BMC-UI v3.18.0 → v3.19.0: the red maskrom warning on the flash page**
-  (SQU-157, with SQU-105). It said the daemon writes to whichever module is in
+- **BMC-UI v3.18.0 → v3.19.0: the red maskrom warning on the flash page**.
+  It said the daemon writes to whichever module is in
   maskrom first, whatever the picker says. That was true and is not any more.
 
   Proven on the board on 2026-09-10 before the warning came down: with **two**
@@ -2989,8 +2996,8 @@ TLS, made usable rather than merely present.
 
 ### Changed
 
-- **`/metrics` is served on port 9110, plain HTTP, with no credential**
-  (SQU-178). It used to sit on `:443` beside the API and the web interface,
+- **`/metrics` is served on port 9110, plain HTTP, with no credential**.
+  It used to sit on `:443` beside the API and the web interface,
   behind TLS and a token of its own.
 
   The token existed for one reason: so that a credential in a scrape config
@@ -3031,7 +3038,7 @@ TLS, made usable rather than merely present.
 
 - **bmcd v2.19.0 → v2.23.0**, four releases:
 
-    - **A fan can be held at a step** (SQU-170). `opt=set&type=cooling` takes
+    - **A fan can be held at a step**. `opt=set&type=cooling` takes
       `mode=manual` to pause the zone's governor and `mode=auto` to hand the
       fan back. Until now a written step was returned to the governor's own
       choice within a poll, which is what made the interface's slider a
@@ -3039,13 +3046,13 @@ TLS, made usable rather than merely present.
       `active` trip, because this board declares no `critical` trip and
       nothing else would intervene.
 
-    - **A flash targets the module that was asked for** (SQU-105). All four
+    - **A flash targets the module that was asked for**. All four
       modules sit behind one hub on a v2.5 board, and the daemon used to take
       whichever answered first — a flash of node 2 could write node 1 and
       report success. The node-to-port mapping is read from this board's own
       device tree rather than assumed.
 
-    - **An audit line per mutating call** (SQU-108), naming the action, node,
+    - **An audit line per mutating call**, naming the action, node,
       caller, address and outcome, and naming the loopback bypass explicitly
       when there was no credential at all. Sent to the system log as well as
       the rotating file, because `/tmp` and `/var/log` are both tmpfs here.
@@ -3063,7 +3070,7 @@ TLS, made usable rather than merely present.
 ### Added
 
 - **`/etc/default/syslogd`**, carrying the remote-logging knob documented and
-  deliberately unset (SQU-108). `syslogd -R <host>:<port>` sends this board's
+  deliberately unset. `syslogd -R <host>:<port>` sends this board's
   kernel and daemon logs somewhere that survives a reboot; `/var/log` is a
   tmpfs and the overlay is the wrong answer, on a NAND with five free
   eraseblocks and a workload guaranteed to grow. A default pointing at a host
@@ -3092,7 +3099,7 @@ TLS, made usable rather than merely present.
 
 ### Fixed
 
-- **mDNS was eating the board** (SQU-175). This is the cause of both outages on
+- **mDNS was eating the board**. This is the cause of both outages on
   2026-09-09, and it was ours.
 
   `mdnsd` binds every interface it can see. On this board that means the DSA
@@ -3155,7 +3162,7 @@ TLS, made usable rather than merely present.
 ## [v2.11.0] — 2026-09-09
 
 Built but **not installed**: the board wedged before this could be flashed and
-needs a physical power cycle first (SQU-172). This is the image to install when
+needs a physical power cycle first. This is the image to install when
 it comes back.
 
 ### Changed
@@ -3237,7 +3244,7 @@ it comes back.
 
 ### Changed
 
-- **A release candidate no longer outranks its own release** (SQU-169).
+- **A release candidate no longer outranks its own release**.
   `is_newer` in `tpi-selfupdate` used GNU `sort -V` alone, which puts
   `v2.8.1-rc1` *after* `v2.8.1` — so a board on the finished release was
   offered its own candidate as an upgrade, and `--check` would have exited 10
@@ -3258,8 +3265,8 @@ it comes back.
 
 ### Added
 
-- **`turingpi.local` resolves again** (SQU-162). Dropping avahi for rootfs
-  headroom (SQU-110) also removed the board's mDNS advertisement, and nothing
+- **`turingpi.local` resolves again**. Dropping avahi for rootfs
+  headroom also removed the board's mDNS advertisement, and nothing
   replaced it — so `tpi` with no `--host` has failed since v2.3.0, because its
   default host is literally `turingpi.local`, and upstream's documentation
   tells people to reach the board that way. Nobody noticed here because this
@@ -3274,7 +3281,7 @@ it comes back.
   redirect costs a client two round trips to reach a page that was always going
   to be served over TLS.
 - **The promotion gate checks that the image is the one that was staged, and
-  that it serves metrics** (SQU-140). The two existing checks prove the image
+  that it serves metrics**. The two existing checks prove the image
   is *alive* — the daemon answers, the switch ports exist — and neither proves
   it is *correct*: a build whose `/metrics` was completely broken would have
   been promoted. `release_matches()` now also requires that `/etc/os-release`

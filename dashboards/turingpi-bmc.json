@@ -723,7 +723,7 @@
           "legendFormat": "{{instance}} {{node}}"
         }
       ],
-      "description": "The 'node NIC dead' signal, and the reason SQU-107 exists: nothing else in this estate can see it. A powered module whose switch port has no carrier is islanded -- it is up, and unreachable.\n\nEMPTY IS THE HEALTHY STATE. This panel draws nothing when all is well, which is deliberate; the join was verified by inverting it (== 1 returns exactly four series).\n\nThe port filter is by NAME (port=~\"node.*\") and not by kind=\"node\", because only bmcd_switch_port_present carries a kind label -- link, speed and the byte counters do not.",
+      "description": "The 'node NIC dead' signal, and the reason this exists: nothing else in this estate can see it. A powered module whose switch port has no carrier is islanded -- it is up, and unreachable.\n\nEMPTY IS THE HEALTHY STATE. This panel draws nothing when all is well, which is deliberate; the join was verified by inverting it (== 1 returns exactly four series).\n\nThe port filter is by NAME (port=~\"node.*\") and not by kind=\"node\", because only bmcd_switch_port_present carries a kind label -- link, speed and the byte counters do not.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -1130,7 +1130,7 @@
           "legendFormat": "{{instance}} bmcd (resident)"
         }
       ],
-      "description": "116 MB total. This is why firmware staging was moved off /tmp: a 58 MB tmpfs on a 116 MB board could not hold a 37 MB image plus the daemon's buffers.\n\nWatch `available` against `bmcd (resident)`. On 2026-09-09 available fell about 1 MB a minute under sustained polling and the board stopped answering at 70 MB; the daemon's own resident set did not exist yet, so nothing here could say what was consuming it. That is what the fourth series is for. SQU-172.",
+      "description": "116 MB total. This is why firmware staging was moved off /tmp: a 58 MB tmpfs on a 116 MB board could not hold a 37 MB image plus the daemon's buffers.\n\nWatch `available` against `bmcd (resident)`. On 2026-09-09 available fell about 1 MB a minute under sustained polling and the board stopped answering at 70 MB; the daemon's own resident set did not exist yet, so nothing here could say what was consuming it. That is what the fourth series is for.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -1433,7 +1433,7 @@
         "w": 6,
         "h": 6
       },
-      "description": "Threads the daemon has, beside the memory panel to its left. That pairing is the point: a heap leak grows the resident set with this flat, while a leaked task or an unreaped blocking thread grows both, because every thread carries a stack.\n\nOn 2026-09-09 the board lost about a megabyte a minute and neither series existed, so the two could not be told apart. SQU-172.",
+      "description": "Threads the daemon has, beside the memory panel to its left. That pairing is the point: a heap leak grows the resident set with this flat, while a leaked task or an unreaped blocking thread grows both, because every thread carries a stack.\n\nOn 2026-09-09 the board lost about a megabyte a minute and neither series existed, so the two could not be told apart.",
       "targets": [
         {
           "datasource": {

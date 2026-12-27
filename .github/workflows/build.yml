@@ -500,6 +500,17 @@ jobs:
             sccache --stop-server > /dev/null 2>&1 || true
             exit $rc
 
+      - name: test active-backup against the patched kernel
+        shell: bash
+        run: |
+          shopt -s nullglob
+          sources=(buildroot/output/build/linux-*/drivers/net/dsa/realtek/rtl8365mb_main.c)
+          if (( ${#sources[@]} != 1 )); then
+            echo "Expected one patched Realtek driver, found ${#sources[@]}" >&2
+            exit 1
+          fi
+          bash tests/active-backup.sh "${sources[0]}"
+
       # The build runs as root inside the container, so dl/ and .ccache come
       # out root-owned; actions/cache tars them as the runner user and the
       # first cold run (34063520991) saved NOTHING for dl/ -- `tar: Cannot
@@ -650,7 +661,7 @@ jobs:
       # a release is actually written. Until now the body was a fixed
       # paragraph in this file: v2.28.0 and v2.32.0, four days and fourteen
       # entries apart, published byte-identical notes, and both linked
-      # turing.excavador.xyz, which has answered 502 since the docs moved.
+      # the site's old address, which has answered 502 since the docs moved.
       #
       # It runs BEFORE the release step so a standard tag with no changelog
       # section fails here, with nothing published, rather than after the
