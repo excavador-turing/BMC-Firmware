@@ -27,6 +27,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   certificate of this type is not accepted, and ECDSA 521 keys are still refused. The
   host keys of the BMC do not change.
 
+### Changed
+
+- **A factory card keeps the system log on a 16 MiB partition.** The image
+  bakes `log` at 16 MiB and `overlay` at 32 MiB. First boot grows `overlay`
+  to the end of the card, once. A second boot changes nothing.
+
 ### Components
 
 - **bmcd 2.60.0**, from 2.59.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.60.0/CHANGELOG.md)).

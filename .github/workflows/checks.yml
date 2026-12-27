@@ -60,6 +60,7 @@ jobs:
           dash tests/watchdog.sh
           dash tests/factory-shell.sh
           dash tests/interfaces-rewrite.sh
+          dash tests/factory-log.sh
 
       - name: contract tests (busybox ash, as on the board)
         run: |
@@ -77,6 +78,7 @@ jobs:
           busybox ash tests/watchdog.sh
           busybox ash tests/factory-shell.sh
           busybox ash tests/interfaces-rewrite.sh
+          busybox ash tests/factory-log.sh
 
       # The gate is only as good as its ability to say no. If a mutation that
       # removes a rejection still passes the suite, the suite is decorative.
@@ -496,7 +498,9 @@ jobs:
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S39interfaces \
             tp2bmc/board/tp2bmc/factory_overlay/upper/factory/*.sh \
             tp2bmc/board/tp2bmc/factory_overlay/upper/root/.profile \
+            tests/factory-log.sh \
             tp2bmc/package/bmcd/generate_self_signedx509.sh \
+            tp2bmc/board/tp2bmc/overlay/sbin/mount_overlay \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00sysrq \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00debugfs \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S01rtc \
