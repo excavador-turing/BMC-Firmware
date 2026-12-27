@@ -58,6 +58,7 @@ jobs:
           dash tests/build-gate.sh
           dash tests/rtc-boot.sh
           dash tests/watchdog.sh
+          dash tests/factory-shell.sh
           dash tests/factory-log.sh
 
       - name: contract tests (busybox ash, as on the board)
@@ -74,6 +75,7 @@ jobs:
           busybox ash tests/build-gate.sh
           busybox ash tests/rtc-boot.sh
           busybox ash tests/watchdog.sh
+          busybox ash tests/factory-shell.sh
           busybox ash tests/factory-log.sh
 
       # The gate is only as good as its ability to say no. If a mutation that
@@ -462,6 +464,9 @@ jobs:
             tests/close-storage.sh \
             tests/rtc-boot.sh \
             tests/watchdog.sh \
+            tests/factory-shell.sh \
+            tp2bmc/board/tp2bmc/factory_overlay/upper/factory/*.sh \
+            tp2bmc/board/tp2bmc/factory_overlay/upper/root/.profile \
             tests/factory-log.sh \
             tp2bmc/package/bmcd/generate_self_signedx509.sh \
             tp2bmc/board/tp2bmc/overlay/sbin/mount_overlay \
