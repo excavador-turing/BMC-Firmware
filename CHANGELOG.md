@@ -13,12 +13,45 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+**The on-board switch gets limits, priority and failover, and shows its traffic.**
+BolverBlitz ([@BolverBlitz](https://github.com/BolverBlitz)) built all of it: the
+driver ([#270](https://github.com/excavador-turing/BMC-Firmware/pull/270)), the daemon
+([bmcd #139](https://github.com/excavador-turing/bmcd/pull/139)) and the web page
+([BMC-UI #94](https://github.com/excavador-turing/BMC-UI/pull/94)).
+j0ju ([@j0ju](https://github.com/j0ju)) tried the driver in their own image.
+danste22 ([@danste22](https://github.com/danste22)) found that the factory card did not
+start its tests. Thank you all.
+
+Tested by us on one v2.5.2 board with four running nodes, with a test version of the
+switch work: limits in both directions, priority on a full uplink, failover with each
+cable's port down in turn, trials that go back by themselves, and a restart of the BMC.
+The nodes lose their network for about seven seconds when you change the uplink mode, and
+for about 20 seconds when the BMC restarts; they keep running.
+**We did not test this firmware on a v2.4 board.**
+
+### Added
+
+- **Limits and priority for each port of the switch**, on the page Network > Switch, tab
+  "QoS & limits". You set how much goes into and out of the switch, and which port goes
+  first when a link is full. A new setting is on trial for two minutes and goes back by
+  itself unless you press "Keep it".
+- **Failover between the two network ports** ("Active Backup"). One cable carries the
+  traffic and the other takes over; in our test the nodes were away for 0.7 to 1.7
+  seconds. It needs two ordinary ports on your own switch, not a LACP group.
+- **Traffic, errors and learned addresses for each port**, on three more tabs of the same
+  page. You can also set the speed of a port.
+
 ### Fixed
 
 - The tests on the factory card start again. Their scripts needed `bash`, which the
-  image no longer has; they now run in the shell of the image. Found by danste22
-  ([@danste22](https://github.com/danste22),
-  [#285](https://github.com/excavador-turing/BMC-Firmware/issues/285)). Thank you.
+  image no longer has; they now run in the shell of the image
+  ([#285](https://github.com/excavador-turing/BMC-Firmware/issues/285)). Not yet tried
+  on a board.
+
+### Components
+
+- **bmcd 2.58.0**, from 2.57.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.58.0/CHANGELOG.md)).
+- **BMC-UI 4.15.0**, from 4.14.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.15.0/CHANGELOG.md)).
 
 ## [v2.69.0] — 2026-12-27
 
