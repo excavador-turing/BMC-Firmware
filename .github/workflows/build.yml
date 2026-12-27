@@ -504,7 +504,9 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          sources=(buildroot/output/build/linux-*/drivers/net/dsa/realtek/rtl8365mb_main.c)
+          # linux-<version> only: a toolchain built from source also leaves
+          # linux-headers-<version>, a second copy of the same tree.
+          sources=(buildroot/output/build/linux-[0-9]*/drivers/net/dsa/realtek/rtl8365mb_main.c)
           if (( ${#sources[@]} != 1 )); then
             echo "Expected one patched Realtek driver, found ${#sources[@]}" >&2
             exit 1
