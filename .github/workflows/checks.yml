@@ -606,5 +606,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq rsyslog
 
+      # Ubuntu's rsyslog AppArmor profile may read only /etc/rsyslog.conf.
+      # The check writes a rewritten copy under /tmp, and the runner then
+      # reports Permission denied. The board itself is not confined.
+      - name: let rsyslogd read the temporary configuration
+        run: |
+          if [ -f /etc/apparmor.d/usr.sbin.rsyslogd ]; then
+            sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.rsyslogd || true
+          fi
+
       - name: parse the board configuration
         run: sh tests/rsyslog-conf.sh
