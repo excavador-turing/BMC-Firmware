@@ -46,7 +46,13 @@ struct dsa_switch { struct realtek_priv *priv; struct dsa_port ports[7]; };
 #define rtl8365mb_port_lag_leave(...) 103
 
 static u32 aged, reg;
-static bool fail;
+static unsigned int failures, attempts, delays;
+static void usleep_range(unsigned long min, unsigned long max)
+{
+	assert(min > 0 && min <= max);
+	delays++;
+}
+
 static void rtl83xx_port_fast_age(struct dsa_switch *ds, int port)
 {
 	aged |= BIT(port);
@@ -55,8 +61,11 @@ static void rtl83xx_port_fast_age(struct dsa_switch *ds, int port)
 static int regmap_update_bits(u32 *map, int addr, u32 mask, u32 val)
 {
 	assert(addr == 0xa00);
-	if (fail)
+	attempts++;
+	if (failures) {
+		failures--;
 		return -EIO;
+	}
 	*map = (*map & ~mask) | (val & mask);
 	return 0;
 }
@@ -82,10 +91,10 @@ int main(void)
 						.stp_state = BR_STATE_FORWARDING };
 	reg = 0xffff;
 	a->lag = &lag;
-	fail = true;
+	failures = 3;
 	assert(rtl8365mb_ab_join(&sw, 5, lag, &info, NULL) == -EIO);
+	assert(attempts == 3 && delays == 2);
 	assert(!priv.lag_backup_pmask);
-	fail = false;
 	assert(!rtl8365mb_ab_join(&sw, 5, lag, &info, NULL));
 	check(0, 3);
 	b->lag = &lag;
@@ -109,15 +118,18 @@ int main(void)
 	check(0, 0);
 	assert(aged == BIT(5));
 	b->lag_tx_enabled = true;
+	/* A single notification must open the new gate despite an SMI error. */
+	attempts = delays = 0;
+	failures = 1;
 	assert(!rtl8365mb_ab_change(&sw, 6));
+	assert(attempts == 2 && delays == 1);
 	check(0, 3);
 
 	/* Reverse order, including a failed register write. */
 	a->lag_tx_enabled = true;
-	fail = true;
+	failures = 3;
 	assert(rtl8365mb_ab_change(&sw, 5) == -EIO);
 	check(0, 3);
-	fail = false;
 	assert(!rtl8365mb_ab_change(&sw, 5));
 	check(0, 0);
 	b->lag_tx_enabled = false;

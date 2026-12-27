@@ -5,6 +5,7 @@ Let DSA propagate the bond's bridge and VLAN configuration to the
 ports. Follow bonding's TX selection with the per-port MSTI states,
 without enabling trunk hashing or the hash-only bridge/FDB fixups.
 Update both gates together and flush stale dynamic MACs on failover.
+Retry transient SMI errors while the bond selection is still serialized.
 
 Signed-off-by: BolverBlitz <bolverblitz@ebg.pw>
 ---
@@ -71,7 +72,7 @@ diff --git a/drivers/net/dsa/realtek/rtl8365mb_main.c b/drivers/net/dsa/realtek/
  
  	regmap_update_bits(priv->map, RTL8365MB_MSTI_CTRL_REG(msti, port),
  			   RTL8365MB_MSTI_CTRL_PORT_STATE_MASK(port),
-@@ -1712,6 +1709,125 @@
+@@ -1712,6 +1709,131 @@
  }
  
  /*
@@ -90,7 +91,7 @@ diff --git a/drivers/net/dsa/realtek/rtl8365mb_main.c b/drivers/net/dsa/realtek/
 +	struct realtek_priv *priv = ds->priv;
 +	struct dsa_port *dp;
 +	u32 active = 0, mask = 0, val = 0;
-+	int ret;
++	int attempt, ret;
 +
 +	dsa_switch_for_each_user_port(dp, ds) {
 +		int p = dp->index;
@@ -113,11 +114,17 @@ diff --git a/drivers/net/dsa/realtek/rtl8365mb_main.c b/drivers/net/dsa/realtek/
 +	if (!is_power_of_2(active))
 +		val = 0;
 +
-+	ret = regmap_update_bits(priv->map, RTL8365MB_MSTI_CTRL_REG(0, 0),
-+				 mask, val);
-+	if (ret)
-+		dev_err(priv->dev, "active-backup gate update failed: %pe\n",
-+			ERR_PTR(ret));
++	/* Bound the delay under RTNL and never replay a stale selection. */
++	for (attempt = 0; attempt < 3; attempt++) {
++		if (attempt)
++			usleep_range(1000, 2000);
++		ret = regmap_update_bits(priv->map,
++					 RTL8365MB_MSTI_CTRL_REG(0, 0), mask, val);
++		if (!ret)
++			return 0;
++	}
++	dev_err(priv->dev, "active-backup gate update failed: %pe\n",
++		ERR_PTR(ret));
 +	return ret;
 +}
 +
@@ -197,7 +204,7 @@ diff --git a/drivers/net/dsa/realtek/rtl8365mb_main.c b/drivers/net/dsa/realtek/
   * When LAG is active, the bridge may set node ports to STP DISABLED because
   * they show NO-CARRIER (internal PHY link detection latency on RTL8370MB).
   * The ASIC then blocks all hardware forwarding from these ports, but DSA's
-@@ -1725,6 +1841,11 @@
+@@ -1725,6 +1847,11 @@
  					     u8 state)
  {
  	struct realtek_priv *priv = ds->priv;
@@ -209,7 +216,7 @@ diff --git a/drivers/net/dsa/realtek/rtl8365mb_main.c b/drivers/net/dsa/realtek/
  
  	if (state == BR_STATE_DISABLED && rtl8365mb_lag_active(priv) &&
  	    !(priv->lag_member_pmask & BIT(port)) &&
-@@ -2827,9 +2948,9 @@
+@@ -2827,9 +2954,9 @@
  	.get_stats64 = rtl8365mb_get_stats64,
  	.port_change_mtu = rtl8365mb_port_change_mtu,
  	.port_max_mtu = rtl8365mb_port_max_mtu,
