@@ -1,5 +1,5 @@
-#!/bin/bash
-source config.sh
+#!/bin/sh
+. ./config.sh
 
 # Extract the gateway address for the br0 interface
 

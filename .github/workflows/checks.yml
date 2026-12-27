@@ -58,6 +58,7 @@ jobs:
           dash tests/build-gate.sh
           dash tests/rtc-boot.sh
           dash tests/watchdog.sh
+          dash tests/factory-shell.sh
           dash tests/varlog.sh
           dash tests/rotate-log.sh
           dash tests/import-syslog.sh
@@ -78,6 +79,7 @@ jobs:
           busybox ash tests/build-gate.sh
           busybox ash tests/rtc-boot.sh
           busybox ash tests/watchdog.sh
+          busybox ash tests/factory-shell.sh
           busybox ash tests/varlog.sh
           busybox ash tests/rotate-log.sh
           busybox ash tests/import-syslog.sh
@@ -470,6 +472,9 @@ jobs:
             tests/close-storage.sh \
             tests/rtc-boot.sh \
             tests/watchdog.sh \
+            tests/factory-shell.sh \
+            tp2bmc/board/tp2bmc/factory_overlay/upper/factory/*.sh \
+            tp2bmc/board/tp2bmc/factory_overlay/upper/root/.profile \
             tests/varlog.sh \
             tests/rotate-log.sh \
             tests/rsyslog-conf.sh \

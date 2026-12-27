@@ -1,6 +1,6 @@
-#!/bin/bash
+#!/bin/sh
 
-source config.sh
+. ./config.sh
 echo -e "\n"
 echo -e "${YELLOW}Verify now if:${NC}"
 echo -e "${YELLOW}  - the fan is spinning${NC}"
@@ -19,8 +19,9 @@ local target_year=2024
 local target_month=5
 
 # convert both dates to seconds since unix epoch
-local production_date_seconds=$(date -d "${year}-${month}-01" +%s)
-local target_date_seconds=$(date -d "${target_year}-${target_month}-01" +%s)
+local production_date_seconds target_date_seconds
+production_date_seconds=$(date -d "${year}-${month}-01" +%s)
+target_date_seconds=$(date -d "${target_year}-${target_month}-01" +%s)
 
 # calculate the difference in seconds and then convert to days
 local diff_seconds=$((production_date_seconds - target_date_seconds))
@@ -37,11 +38,15 @@ generate_mac() {
     # 00605:Product serial number
 
     # get the last five digits
+    # base#number: ash has it (CONFIG_FEATURE_SH_MATH_BASE), shellcheck assumes dash
+    # shellcheck disable=SC3052
     local product_digits=$((10#${serial: -5}))
-    if ! [[ "$product_digits" =~ ^[0-9]+$ ]]; then
-        echo -e "${RED} ERROR: provided serial is not correct. Expected a serial ending with at least containing 5 digits${NC}"
-        exit 1
-    fi
+    case "$product_digits" in
+        ''|*[!0-9]*)
+            echo -e "${RED} ERROR: provided serial is not correct. Expected a serial ending with at least containing 5 digits${NC}"
+            exit 1
+            ;;
+    esac
 
     eui_48=$(printf "%05X" "$product_digits")
     echo "${TPI_MAC_BASE}${eui_48}"
