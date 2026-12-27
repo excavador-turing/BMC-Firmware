@@ -32,8 +32,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The system log is written by rsyslog.** BusyBox `syslogd` and `klogd` are
   gone; `logger` stays. Lines land in `/var/log/syslog`, `auth.log`,
   `kern.log` and `bmcd.log`; `messages` is a symlink to `syslog`. `/var/log`
-  is a real directory. On NAND it is a tmpfs. On a new card it is a 16 MiB
-  `log` partition. Each file rotates at 128 KiB and keeps two copies, so the
+  is a real directory. On NAND it is a tmpfs. On a new product card it is a
+  16 MiB `log` partition. Each file rotates at 128 KiB and keeps two copies, so the
   RAM logs stay under 2 MiB. A collector set by hand in
   `/etc/default/syslogd` is taken over on the first start. `preinit` and
   `mount_overlay` write their lines to `/dev/kmsg` so they are in the log
