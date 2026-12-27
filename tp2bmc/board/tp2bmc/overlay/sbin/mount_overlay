@@ -76,10 +76,33 @@ mount_mmc() {
 	if [ ! -n "$MMC_PARTPATH" ]; then
 		# Defines MMC_PARTPATH in the process
 		setup_mmc "$DEVPATH"
+	else
+		# A factory card bakes overlay at 32 MiB. Grow it once to the end
+		# of the card. A field card whose overlay already fills the rest
+		# is left alone.
+		grow_factory_overlay "$DEVPATH" "$MMC_PARTPATH"
 	fi
 
 	# Mount it on the mountpoint
 	mount "$MMC_PARTPATH" "$MOUNTPOINT"
+}
+
+# grow_factory_overlay DEVPATH PARTPATH
+#
+# Resize a 32 MiB factory overlay to the rest of the card. A second boot
+# sees a larger overlay and does nothing. Failure is not fatal: the board
+# still mounts the 32 MiB overlay.
+grow_factory_overlay() {
+	DEVPATH=$1
+	PARTPATH=$2
+	size=$(blockdev --getsize64 "$PARTPATH" 2>/dev/null || echo 0)
+	[ "$size" -gt 0 ] && [ "$size" -le $((33 * 1024 * 1024)) ] || return 0
+
+	partno=${PARTPATH##*p}
+	sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "$DEVPATH" || return 0
+	printf '%s\n' ', +' | sfdisk --no-reread --no-tell-kernel -N "$partno" "$DEVPATH" || return 0
+	partx --update --nr "$partno" "$DEVPATH" || true
+	resize2fs "$PARTPATH" >/dev/null 2>&1 || true
 }
 
 #

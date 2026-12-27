@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **A factory card keeps the system log on a 16 MiB partition.** The image
+  bakes `log` at 16 MiB and `overlay` at 32 MiB. First boot grows `overlay`
+  to the end of the card, once. A second boot changes nothing.
+
 ## [v2.69.0] — 2026-12-27
 
 **The board can get its HTTPS certificate from your own certificate authority, and
