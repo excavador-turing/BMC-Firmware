@@ -42,8 +42,24 @@ cat > "$bin/mountpoint" <<'STUB'
 STUB
 cat > "$bin/blkid" <<'STUB'
 #!/bin/sh
-[ "${STUB_LOG_PART:-}" ] || exit 1
-printf '%s\n' "$STUB_LOG_PART"
+want=
+for arg in "$@"; do
+	case "$arg" in
+		PARTLABEL=log) want=log ;;
+		PARTUUID=*) want=uuid ;;
+	esac
+done
+case "$want" in
+	log)
+		[ "${STUB_LOG_PART:-}" ] || exit 1
+		printf '%s\n' "$STUB_LOG_PART"
+		;;
+	uuid)
+		[ "${STUB_ROOT_PART:-}" ] || exit 1
+		printf '%s\n' "$STUB_ROOT_PART"
+		;;
+	*) exit 1 ;;
+esac
 STUB
 chmod +x "$bin"/*
 
@@ -51,14 +67,22 @@ export STUB_TRACE="$trace" STUB_MOUNTED="$work/mounted"
 export MOUNT_BIN="$bin/mount" MOUNTPOINT_BIN="$bin/mountpoint"
 export TMP="$work/tmp" BOOT_ID_FILE="$work/boot_id"
 export BLKID_BIN="$bin/blkid" ROOT_DEV="$work/no-disk"
+export PROC_MOUNTS="$work/mounts" PROC_CMDLINE="$work/cmdline"
 echo 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' > "$BOOT_ID_FILE"
+: > "$PROC_MOUNTS"
+: > "$PROC_CMDLINE"
 
 reset() {
 	rm -rf "$work/varlog" "$trace" "$work/mounted"
 	: > "$trace"
 	STUB_TMPFS_FAIL=0
 	STUB_LOG_PART=
-	export STUB_TMPFS_FAIL STUB_LOG_PART
+	STUB_ROOT_PART=
+	export STUB_TMPFS_FAIL STUB_LOG_PART STUB_ROOT_PART
+	ROOT_DEV="$work/no-disk"
+	export ROOT_DEV
+	: > "$PROC_MOUNTS"
+	: > "$PROC_CMDLINE"
 }
 
 run() {
@@ -92,8 +116,52 @@ if run && grep -q '/dev/mmcblk0p3' "$trace" && ! grep -q 'tmpfs' "$trace"; then
 else
 	bad "a log partition on the root disk is mounted: $(cat "$trace")"
 fi
-ROOT_DEV="$work/no-disk"
+reset
+mkdir "$work/varlog"
+STUB_LOG_PART=/dev/mmcblk0p3
+ROOT_DEV=
+export STUB_LOG_PART ROOT_DEV
+cat > "$PROC_MOUNTS" <<'EOF'
+overlay / overlay rw 0 0
+/dev/mmcblk0p2 /mnt/rom erofs ro 0 0
+EOF
+if run && grep -q '/dev/mmcblk0p3' "$trace" && ! grep -q 'tmpfs' "$trace"; then
+	ok "a card boot finds the log partition from /mnt/rom"
+else
+	bad "a card boot finds the log partition from /mnt/rom: $(cat "$trace")"
+fi
+
+reset
+mkdir "$work/varlog"
+STUB_LOG_PART=/dev/mmcblk0p3
+STUB_ROOT_PART=/dev/mmcblk0p2
+ROOT_DEV=
+export STUB_LOG_PART STUB_ROOT_PART ROOT_DEV
+cat > "$PROC_MOUNTS" <<'EOF'
+overlay / overlay rw 0 0
+/dev/root /mnt/rom erofs ro 0 0
+EOF
+printf '%s\n' 'loglevel=4 root=PARTUUID=c400c0fa-94ad-4134-8340-a591ce8213c3 rootfstype=erofs' > "$PROC_CMDLINE"
+if run && grep -q '/dev/mmcblk0p3' "$trace" && ! grep -q 'tmpfs' "$trace"; then
+	ok "a card boot resolves /dev/root through PARTUUID"
+else
+	bad "a card boot resolves /dev/root through PARTUUID: $(cat "$trace")"
+fi
+
+reset
+mkdir "$work/varlog"
+ROOT_DEV=
 export ROOT_DEV
+cat > "$PROC_MOUNTS" <<'EOF'
+overlay / overlay rw 0 0
+/dev/ubiblock0_1 /mnt/rom erofs ro 0 0
+EOF
+printf '%s\n' 'loglevel=4 ubi.mtd=ubi ubi.block=0,rootfs root=254:0' > "$PROC_CMDLINE"
+if run && grep -q 'tmpfs' "$trace" && ! grep -q '/dev/mmcblk' "$trace"; then
+	ok "a NAND boot keeps /var/log on the tmpfs"
+else
+	bad "a NAND boot keeps /var/log on the tmpfs: $(cat "$trace")"
+fi
 
 reset
 mkdir "$work/varlog"

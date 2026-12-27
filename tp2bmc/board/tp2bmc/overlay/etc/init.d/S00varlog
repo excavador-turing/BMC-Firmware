@@ -12,6 +12,10 @@
 # When the root is on a card and PARTLABEL=log is on that same disk, mount
 # it. Otherwise, and on NAND, /var/log stays the tmpfs. A log partition
 # fault never causes safe mode.
+#
+# After preinit pivots, / is the overlay. The EROFS root is at /mnt/rom,
+# and the kernel can name that mount /dev/root. The card is then found
+# from /mnt/rom, or from root=PARTUUID= on the kernel command line.
 
 VARLOG=${VARLOG:-/var/log}
 TMP=${TMP:-/tmp}
@@ -20,6 +24,8 @@ MOUNT_BIN=${MOUNT_BIN:-mount}
 MOUNTPOINT_BIN=${MOUNTPOINT_BIN:-mountpoint}
 BLKID_BIN=${BLKID_BIN:-blkid}
 ROOT_DEV=${ROOT_DEV:-}
+PROC_MOUNTS=${PROC_MOUNTS:-/proc/mounts}
+PROC_CMDLINE=${PROC_CMDLINE:-/proc/cmdline}
 
 already_mounted() {
 	"$MOUNTPOINT_BIN" -q "$VARLOG" 2>/dev/null
@@ -32,18 +38,48 @@ ensure_directory() {
 	[ -d "$VARLOG" ] || mkdir -p "$VARLOG"
 }
 
+mmc_disk() {
+	case "$1" in
+		/dev/mmcblk*)
+			printf '%s\n' "$1" | sed 's/p[0-9][0-9]*$//'
+			;;
+		*) return 1 ;;
+	esac
+}
+
+mounted_source() {
+	awk -v mp="$1" '$2 == mp { print $1; exit }' "$PROC_MOUNTS" 2>/dev/null || true
+}
+
+resolve_card_disk() {
+	src=$1
+	if mmc_disk "$src"; then
+		return 0
+	fi
+	# The kernel mounts the EROFS itself, so /proc/mounts can say /dev/root.
+	[ "$src" = /dev/root ] || return 1
+	uuid=$(sed -n 's/.*root=PARTUUID=\([^ ]*\).*/\1/p' "$PROC_CMDLINE" 2>/dev/null || true)
+	[ -n "$uuid" ] || return 1
+	part=$("$BLKID_BIN" -o device -t PARTUUID="$uuid" 2>/dev/null) || return 1
+	mmc_disk "$part"
+}
+
 root_disk() {
 	if [ -n "$ROOT_DEV" ]; then
 		printf '%s\n' "$ROOT_DEV"
 		return 0
 	fi
-	root=$(awk '$2 == "/" { print $1; exit }' /proc/mounts 2>/dev/null || true)
-	case "$root" in
-		/dev/mmcblk*)
-			printf '%s\n' "$root" | sed 's/p[0-9][0-9]*$//'
-			;;
-		*) return 1 ;;
-	esac
+	for mp in /mnt/rom /; do
+		src=$(mounted_source "$mp")
+		case "$src" in
+			""|overlay|tmpfs|none) continue ;;
+		esac
+		if disk=$(resolve_card_disk "$src"); then
+			printf '%s\n' "$disk"
+			return 0
+		fi
+	done
+	return 1
 }
 
 log_partition() {

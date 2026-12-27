@@ -37,6 +37,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `rotation.sizeLimitCommand` without the file name. `rotate-log` then
   exited, and a log file that reached 128 KiB stopped growing and was not
   rotated.
+- **A card boot mounts the log partition.** After the overlay pivot, `/` is
+  the overlay and `/mnt/rom` can be `/dev/root`. `S00varlog` looked only at
+  `/` for `/dev/mmcblk*`, so `/var/log` stayed on the 8 MiB tmpfs even when
+  the card had a `log` partition.
 
 ## [v2.69.0] — 2026-12-27
 
