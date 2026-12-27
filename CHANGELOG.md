@@ -206,6 +206,8 @@ priority and the failover were not tested on a v2.4 board.
   image no longer has; they now run in the shell of the image
   ([#285](https://github.com/excavador-turing/BMC-Firmware/issues/285)). Not yet tried
   on a board.
+- The rsyslog configuration check can read its temporary file on the Ubuntu
+  runners. AppArmor otherwise refuses that path.
 
 ### Components
 
