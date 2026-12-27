@@ -19,9 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 renews it by itself.** Kellen Renshaw ([@KellenRenshaw](https://github.com/KellenRenshaw))
 told us how their setup with OpenBao works and offered to test
 ([discussion 46](https://github.com/excavador-turing/BMC-Firmware/discussions/46)).
-BolverBlitz ([@BolverBlitz](https://github.com/BolverBlitz)) wrote the checksum check
+machinchose asked for it on Discord, and told us about their own way: `acme.sh` in a
+cron job on the board. BolverBlitz ([@BolverBlitz](https://github.com/BolverBlitz)) wrote the checksum check
 for uploads ([BMC-UI #95](https://github.com/excavador-turing/BMC-UI/pull/95)).
-Thank you both.
+Thank you all.
 
 The update file is 32.3 MB; v2.68.0 was 32.0 MB. Linux 6.18.67 and Buildroot
 2025.02.20 are unchanged.
