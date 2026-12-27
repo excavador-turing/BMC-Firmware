@@ -10,8 +10,10 @@ UBI_SIZE2_5=$((126976*1250)) # 1250 LEB
 
 # returns the maximum allowed size of the user overlay (defined in LEB's)
 overlay_size() {
-    local ubi_partition=$(grep -l 'ubi' /sys/class/mtd/*/name | xargs dirname)
-    local mtd_size=$(cat "$ubi_partition/size")
+    local ubi_partition
+    local mtd_size
+    ubi_partition=$(grep -l 'ubi' /sys/class/mtd/*/name | xargs dirname)
+    mtd_size=$(cat "$ubi_partition/size")
     if [ "$mtd_size" -le 133169152 ]; then
         echo "$UBI_SIZE2_4"
     else
@@ -116,7 +118,7 @@ ubi_resolve() {
 	for entry in /sys/class/ubi/*; do
 		if [ ! -f $entry/name ]; then continue; fi
 		if grep -Fxq "$NAME" $entry/name >/dev/null; then
-			echo /dev/$(basename "$entry")
+			echo "/dev/$(basename "$entry")"
 			return 0
 		fi
 	done
@@ -131,7 +133,8 @@ ubi_resolve() {
 #
 mount_ubifs() {
 	if ! ubidev=$(ubi_resolve "$UBI_OVERLAY"); then
-		local ubi_size=$(overlay_size)
+		local ubi_size
+		ubi_size=$(overlay_size)
 		ubimkvol /dev/ubi0 -N $UBI_OVERLAY -s "$ubi_size"
 		ubidev=$(ubi_resolve "$UBI_OVERLAY")
 		mkfs.ubifs "$ubidev"
@@ -149,7 +152,7 @@ done
 case "$ROOTDEV" in
 *mmcblk*)
 	ROOTPART=$(basename "$ROOTDEV")
-	DEVPATH=/dev/$(basename $(readlink -f "/sys/class/block/$ROOTPART/.."))
+	DEVPATH=/dev/$(basename "$(readlink -f "/sys/class/block/$ROOTPART/..")")
 	mount_mmc "$DEVPATH"
 	;;
 *ubiblock*)
