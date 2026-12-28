@@ -24,6 +24,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ([@mdella](https://github.com/mdella)), who reported it and found the cause
   ([#312](https://github.com/excavador-turing/BMC-Firmware/issues/312)).
 
+### Components
+
+- **bmcd 2.59.1**, from 2.59.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.59.1/CHANGELOG.md)).
+
 ## [v2.71.0] — 2026-12-28
 
 **SSH keys and the password, on one board or on many at once.**
