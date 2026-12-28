@@ -56,6 +56,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/` for `/dev/mmcblk*`, so `/var/log` stayed on the 8 MiB tmpfs even when
   the card had a `log` partition.
 
+### Fixed
+
+- The rsyslog configuration check can read its temporary file on the Ubuntu
+  runners. AppArmor otherwise refuses that path.
+- **A collector now sees login and bmcd lines.** The drop-in includes sat
+  after the `stop` rules for `auth`, `authpriv` and `local0`, so those lines
+  never reached `/etc/rsyslog.d`. The includes now run first.
+- **A hand-set `-R` without `-L` no longer keeps the closing quote.** The
+  import used to write `port="514""`.
+- **A new card writes `log` and `overlay` in one `sfdisk` call**, then looks
+  the partitions up by `PARTLABEL`. A leftover `log` without a filesystem is
+  formatted; a second `log` is not appended.
+- **`S01rsyslogd restart` waits until the old process is gone** before it
+  starts the new one.
+- **A new card formats a partition it just added**, even if an old
+  filesystem is still behind the rewritten table. An overlay partition
+  without a filesystem is formatted. New nodes are added by the missing
+  numbers, so a gap such as 1, 2 and 4 still finds `log` and `overlay`.
+  A failed `log` format does not keep `overlay` from mounting.
+- **A full collector queue drops rather than stalling local logging.** The
+  hand-set drop-in sets `queue.timeoutEnqueue="0"`.
+
 ### Components
 
 - **bmcd 2.60.0**, from 2.59.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.60.0/CHANGELOG.md)).
@@ -206,25 +228,6 @@ priority and the failover were not tested on a v2.4 board.
   image no longer has; they now run in the shell of the image
   ([#285](https://github.com/excavador-turing/BMC-Firmware/issues/285)). Not yet tried
   on a board.
-- The rsyslog configuration check can read its temporary file on the Ubuntu
-  runners. AppArmor otherwise refuses that path.
-- **A collector now sees login and bmcd lines.** The drop-in includes sat
-  after the `stop` rules for `auth`, `authpriv` and `local0`, so those lines
-  never reached `/etc/rsyslog.d`. The includes now run first.
-- **A hand-set `-R` without `-L` no longer keeps the closing quote.** The
-  import used to write `port="514""`.
-- **A new card writes `log` and `overlay` in one `sfdisk` call**, then looks
-  the partitions up by `PARTLABEL`. A leftover `log` without a filesystem is
-  formatted; a second `log` is not appended.
-- **`S01rsyslogd restart` waits until the old process is gone** before it
-  starts the new one.
-- **A new card formats a partition it just added**, even if an old
-  filesystem is still behind the rewritten table. An overlay partition
-  without a filesystem is formatted. New nodes are added by the missing
-  numbers, so a gap such as 1, 2 and 4 still finds `log` and `overlay`.
-  A failed `log` format does not keep `overlay` from mounting.
-- **A full collector queue drops rather than stalling local logging.** The
-  hand-set drop-in sets `queue.timeoutEnqueue="0"`.
 
 ### Components
 
