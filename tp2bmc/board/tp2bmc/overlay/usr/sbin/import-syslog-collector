@@ -19,7 +19,20 @@ COLLECTOR=${COLLECTOR:-/etc/rsyslog.d/50-collector.conf}
 [ ! -e "$COLLECTOR" ] || exit 0
 
 # Last SYSLOGD_ARGS= line wins. Read, do not source: a typo must not stop boot.
-args=$(sed -n 's/^[[:space:]]*SYSLOGD_ARGS=["'\'']\{0,1\}\(.*\)["'\'']\{0,1\}[[:space:]]*$/\1/p' "$DEFAULT" | tail -n 1)
+# Strip a matching pair of quotes from the whole value, then parse. A greedy
+# capture used to keep the closing quote when -L was absent.
+args=$(sed -n 's/^[[:space:]]*SYSLOGD_ARGS=//p' "$DEFAULT" | tail -n 1)
+args=${args%"${args##*[![:space:]]}"}
+case "$args" in
+	\"*\")
+		args=${args#\"}
+		args=${args%\"}
+		;;
+	\'*\')
+		args=${args#\'}
+		args=${args%\'}
+		;;
+esac
 [ -n "$args" ] || exit 0
 
 hostport=
@@ -54,6 +67,7 @@ action(
 	protocol="udp"
 	queue.type="linkedList"
 	queue.size="1000"
+	queue.timeoutEnqueue="0"
 	action.resumeRetryCount="-1"
 )
 EOF

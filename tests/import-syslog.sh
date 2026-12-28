@@ -37,10 +37,21 @@ fi
 
 printf 'SYSLOGD_ARGS="-R logs.example:1514 -L"\n' > "$DEFAULT"
 if "$SCRIPT" && grep -q 'target="logs.example"' "$DROPIN" &&
-	grep -q 'port="1514"' "$DROPIN" && grep -q 'protocol="udp"' "$DROPIN"; then
+	grep -q 'port="1514"' "$DROPIN" && grep -q 'protocol="udp"' "$DROPIN" &&
+	grep -q 'queue.timeoutEnqueue="0"' "$DROPIN"; then
 	ok "a hand-set -R becomes a UDP collector"
 else
 	bad "a hand-set -R becomes a UDP collector: $(cat "$DROPIN" 2>/dev/null)"
+fi
+
+# Quoted -R without -L: the closing quote must not stay on the port.
+rm -f "$DROPIN"
+printf 'SYSLOGD_ARGS="-R 10.0.0.1:514"\n' > "$DEFAULT"
+if "$SCRIPT" && grep -q 'target="10.0.0.1"' "$DROPIN" &&
+	grep -q 'port="514"' "$DROPIN" && ! grep -q 'port="514""' "$DROPIN"; then
+	ok "a quoted -R without -L drops the closing quote"
+else
+	bad "a quoted -R without -L drops the closing quote: $(cat "$DROPIN" 2>/dev/null)"
 fi
 
 # bmcd already owns the collector: do not write the hand-set file again.

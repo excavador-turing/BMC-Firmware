@@ -33,6 +33,7 @@ export PATH="$bin:$PATH"
 export WORK="$work/rsyslog"
 export RUN_D="$work/rsyslog.d"
 export IMPORT="$work/import"
+export PIDFILE="$work/rsyslogd.pid"
 printf '#!/bin/sh\nexit 0\n' > "$IMPORT"
 chmod +x "$IMPORT"
 
@@ -49,6 +50,50 @@ if "$SCRIPT" restart > "$work/out" 2>&1 && [ -d "$WORK" ] && [ -d "$RUN_D" ]; th
 else
 	bad "restart creates the rsyslog work directories again: $(cat "$work/out")"
 fi
+
+# stop leaves a live pidfile process; restart must wait until it is gone.
+cat > "$bin/start-stop-daemon" <<'STUB'
+#!/bin/sh
+pidfile=
+mode=
+while [ $# -gt 0 ]; do
+	case "$1" in
+		-K) mode=stop ;;
+		-S) mode=start ;;
+		-p)
+			shift
+			pidfile=$1
+			;;
+	esac
+	shift
+done
+if [ "$mode" = stop ]; then
+	exit 0
+fi
+if [ "$mode" = start ]; then
+	if [ -n "$pidfile" ] && [ -f "$pidfile" ]; then
+		old=$(cat "$pidfile" 2>/dev/null || true)
+		if [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then
+			echo "started while the old process was still running" >&2
+			exit 1
+		fi
+	fi
+	exit 0
+fi
+exit 0
+STUB
+chmod +x "$bin/start-stop-daemon"
+
+sleep 30 &
+oldpid=$!
+printf '%s\n' "$oldpid" > "$PIDFILE"
+(sleep 1; kill "$oldpid" 2>/dev/null || true; rm -f "$PIDFILE") &
+if "$SCRIPT" restart > "$work/out" 2>&1; then
+	ok "restart waits until the old rsyslog process is gone"
+else
+	bad "restart waits until the old rsyslog process is gone: $(cat "$work/out")"
+fi
+kill "$oldpid" 2>/dev/null || true
 
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
