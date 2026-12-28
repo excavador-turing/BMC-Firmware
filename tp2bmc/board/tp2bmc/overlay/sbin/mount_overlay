@@ -94,17 +94,46 @@ mount_mmc() {
 # Resize a 32 MiB factory overlay to the rest of the card. A second boot
 # sees a larger overlay and does nothing. Failure is not fatal: the board
 # still mounts the 32 MiB overlay.
+# ext4 size in bytes, from the superblock. Empty when it cannot be read.
+ext4_bytes() {
+	blocks=$(tune2fs -l "$1" 2>/dev/null | awk '/^Block count:/ { print $3 }')
+	bsize=$(tune2fs -l "$1" 2>/dev/null | awk '/^Block size:/ { print $3 }')
+	[ -n "$blocks" ] && [ -n "$bsize" ] || return 1
+	echo $((blocks * bsize))
+}
+
 grow_factory_overlay() {
 	DEVPATH=$1
 	PARTPATH=$2
-	size=$(blockdev --getsize64 "$PARTPATH" 2>/dev/null || echo 0)
-	[ "$size" -gt 0 ] && [ "$size" -le $((33 * 1024 * 1024)) ] || return 0
+	# blkid searches every disk; sfdisk changes DEVPATH. Refuse a path
+	# that is not a partition of the root disk.
+	case "$PARTPATH" in
+		"$DEVPATH"p*) ;;
+		*) return 0 ;;
+	esac
 
-	partno=${PARTPATH##*p}
-	sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "$DEVPATH" || return 0
-	printf '%s\n' ', +' | sfdisk --no-reread --no-tell-kernel -N "$partno" "$DEVPATH" || return 0
-	partx --update --nr "$partno" "$DEVPATH" || true
-	resize2fs "$PARTPATH" >/dev/null 2>&1 || true
+	part_size=$(blockdev --getsize64 "$PARTPATH" 2>/dev/null || echo 0)
+	[ "$part_size" -gt 0 ] || return 0
+	fs_size=$(ext4_bytes "$PARTPATH" || echo 0)
+
+	# Grow a factory overlay that is still 32 MiB. A later boot whose
+	# partition is already large still has to grow the filesystem if
+	# power failed after sfdisk and before resize2fs.
+	if [ "$part_size" -le $((33 * 1024 * 1024)) ]; then
+		partno=${PARTPATH##*p}
+		sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "$DEVPATH" || return 0
+		printf '%s\n' ', +' | sfdisk --no-reread --no-tell-kernel -N "$partno" "$DEVPATH" || return 0
+		partx --update --nr "$partno" "$DEVPATH" || true
+		part_size=$(blockdev --getsize64 "$PARTPATH" 2>/dev/null || echo 0)
+	fi
+
+	if [ "$fs_size" -gt 0 ] && [ "$part_size" -gt 0 ] && [ "$fs_size" -lt "$part_size" ]; then
+		resize2fs "$PARTPATH" >/dev/null 2>&1 || true
+	elif [ "$fs_size" -eq 0 ] && [ "$part_size" -gt $((33 * 1024 * 1024)) ]; then
+		resize2fs "$PARTPATH" >/dev/null 2>&1 || true
+	elif [ "$part_size" -le $((33 * 1024 * 1024)) ]; then
+		resize2fs "$PARTPATH" >/dev/null 2>&1 || true
+	fi
 }
 
 #

@@ -184,6 +184,13 @@ priority and the failover were not tested on a v2.4 board.
   ([#285](https://github.com/excavador-turing/BMC-Firmware/issues/285)). Not yet tried
   on a board.
 - `mount_overlay` passes the shell checker.
+- **A factory overlay grows by filesystem size, not only partition size.**
+  If power failed after `sfdisk` and before `resize2fs`, the next boot used
+  to leave the overlay at 32 MiB. The grow now runs `resize2fs` when the
+  filesystem is still small. A partition that is not on the root disk is
+  left alone.
+- **The factory `log` image keeps the default ext4 journal**, matching a
+  product card formatted with `mke2fs -t ext4`.
 
 ### Components
 
