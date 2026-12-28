@@ -468,6 +468,7 @@ jobs:
             tp2bmc/board/tp2bmc/factory_overlay/upper/factory/*.sh \
             tp2bmc/board/tp2bmc/factory_overlay/upper/root/.profile \
             tests/factory-log.sh \
+            tests/factory-grow.sh \
             tp2bmc/package/bmcd/generate_self_signedx509.sh \
             tp2bmc/board/tp2bmc/overlay/sbin/mount_overlay \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00sysrq \
@@ -577,3 +578,13 @@ jobs:
 
       - name: lag parts (busybox ash, as on the board)
         run: busybox ash tests/lag-parts.sh
+
+  factory-card:
+    name: factory card on a loop device
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The real sfdisk, e2fsck and resize2fs, with a power cut after each step.
+      - name: grow the overlay of a factory card
+        run: sudo sh tests/factory-grow.sh
