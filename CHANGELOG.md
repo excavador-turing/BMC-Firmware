@@ -13,6 +13,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+**Updates with DHCP and VLANs.**
+mdella ([@mdella](https://github.com/mdella)) reported this with the logs, the cause and a
+workaround, and Cheshire reported on Discord that updates went back with DHCP. Thank you
+both.
+
+Tested by us in a container with two DHCP servers on two VLANs: before the fix the address
+came from the wrong network, with the fix from the right one. **We have no board with two
+VLANs on its two network ports.**
+
 ### Fixed
 
 - **With VLANs and DHCP, the BMC no longer takes its address from the wrong network.**
@@ -23,6 +32,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the network starts. A file that you wrote by hand is not touched. Thank you to mdella
   ([@mdella](https://github.com/mdella)), who reported it and found the cause
   ([#312](https://github.com/excavador-turing/BMC-Firmware/issues/312)).
+- **With failover, a network setting that fails at boot no longer leaves the BMC without an
+  address.** The BMC then only loses the preference for GE0. We found this in the code; nobody
+  reported it.
 
 ### Components
 
