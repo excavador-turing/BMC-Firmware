@@ -33,6 +33,7 @@ export PATH="$bin:$PATH"
 export WORK="$work/rsyslog"
 export IMPORT="$work/import"
 export PIDFILE="$work/rsyslogd.pid"
+export LOCK="$work/rsyslogd.lock"
 printf '#!/bin/sh\nexit 0\n' > "$IMPORT"
 chmod +x "$IMPORT"
 
@@ -104,6 +105,35 @@ else
 	bad "restart kills an rsyslog that does not stop: $(cat "$work/out")"
 fi
 kill -9 "$oldpid" 2>/dev/null || true
+
+# Two settings changed within a second give two restarts. The stub's start
+# leaves a process behind, as the daemon does: it must not keep the lock.
+rm -f "$PIDFILE"
+cat > "$bin/start-stop-daemon" <<STUB
+#!/bin/sh
+case " \$* " in
+*" -K "*) echo stop >> "$work/steps"; sleep 1 ;;
+*) echo start >> "$work/steps"; sleep 20 > /dev/null 2>&1 & echo \$! >> "$work/daemons" ;;
+esac
+STUB
+chmod +x "$bin/start-stop-daemon"
+"$SCRIPT" restart > "$work/out" 2>&1 &
+first=$!
+"$SCRIPT" restart > "$work/out2" 2>&1 &
+second=$!
+(sleep 10; kill "$first" "$second" 2>/dev/null) &
+guard=$!
+wait "$first" "$second"
+status=$?
+kill "$guard" 2>/dev/null || true
+if [ "$status" -eq 0 ] && [ "$(tr '\n' ' ' < "$work/steps")" = "stop start stop start " ]; then
+	ok "two restarts run one after the other"
+else
+	bad "two restarts run one after the other: $status $(tr '\n' ' ' < "$work/steps")"
+fi
+while read -r pid; do
+	kill "$pid" 2>/dev/null || true
+done < "$work/daemons"
 
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
