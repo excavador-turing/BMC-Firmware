@@ -52,16 +52,33 @@ has_filesystem() {
 	[ -n "$type" ]
 }
 
-next_partno() {
-	partno=1
-	while [ -e "${1}p${partno}" ]; do
-		partno=$((partno+1))
+# After sfdisk the kernel may not have the new nodes. A gap in the
+# numbers, for example 1, 2 and 4, means the new partitions are not
+# next_partno and next_partno+1. Add every missing node the table names.
+add_missing_parts() {
+	n=1
+	while [ "$n" -le 16 ]; do
+		if [ ! -e "${1}p${n}" ]; then
+			partx --add --nr "${n}:${n}" "$1" 2>/dev/null || true
+		fi
+		n=$((n + 1))
 	done
-	printf '%s\n' "$partno"
+}
+
+# A partition this start just added is always formatted. An old
+# filesystem can still sit behind a rewritten partition table.
+format_part() {
+	path=$1
+	force=$2
+	if [ "$force" = 1 ] || ! has_filesystem "$path"; then
+		mke2fs -Fq -t ext4 "$path"
+	fi
 }
 
 setup_mmc() {
 	DEVPATH=$1
+	NEW_LOG=0
+	NEW_OVERLAY=0
 
 	LOG_PARTPATH=$(part_on_disk "$DEVPATH" log)
 	MMC_PARTPATH=$(part_on_disk "$DEVPATH" overlay)
@@ -72,21 +89,22 @@ setup_mmc() {
 	# --no-tell-kernel skips the BLKRRPART that fails for the same reason.
 	# partx adds only the new slot. partprobe cannot.
 	if [ -z "$LOG_PARTPATH" ] && [ -z "$MMC_PARTPATH" ]; then
-		partno=$(next_partno "$DEVPATH")
 		sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "$DEVPATH"
 		# Both partitions in one append. A power cut between two appends
 		# used to leave log without a filesystem, and the next start could
 		# add a second log.
 		printf '%s\n' 'size=16MiB,type=linux,name=log' 'type=linux,name=overlay' |
 			sfdisk --no-reread --no-tell-kernel --append "$DEVPATH"
-		partx --add --nr "${partno}:$((partno+1))" "$DEVPATH"
+		add_missing_parts "$DEVPATH"
+		NEW_LOG=1
+		NEW_OVERLAY=1
 	elif [ -z "$MMC_PARTPATH" ]; then
 		# A previous boot left log. Do not append another.
-		partno=$(next_partno "$DEVPATH")
 		sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "$DEVPATH"
 		printf '%s\n' 'type=linux,name=overlay' |
 			sfdisk --no-reread --no-tell-kernel --append "$DEVPATH"
-		partx --add --nr "${partno}:${partno}" "$DEVPATH"
+		add_missing_parts "$DEVPATH"
+		NEW_OVERLAY=1
 	fi
 
 	LOG_PARTPATH=$(part_on_disk "$DEVPATH" log)
@@ -96,8 +114,9 @@ setup_mmc() {
 		exit 1;
 	fi
 
-	has_filesystem "$LOG_PARTPATH" || mke2fs -Fq -t ext4 "$LOG_PARTPATH"
-	has_filesystem "$MMC_PARTPATH" || mke2fs -Fq -t ext4 "$MMC_PARTPATH"
+	# A failed log format must not keep overlay from being mounted.
+	format_part "$LOG_PARTPATH" "$NEW_LOG" || say "could not format log"
+	format_part "$MMC_PARTPATH" "$NEW_OVERLAY"
 }
 
 #
@@ -120,10 +139,14 @@ mount_mmc() {
 		setup_mmc "$DEVPATH"
 	else
 		# Overlay is already there. A previous boot may have left log
-		# without a filesystem; format that named partition, do not append.
+		# or overlay without a filesystem; format that named partition,
+		# do not append.
 		LOG_PARTPATH=$(part_on_disk "$DEVPATH" log)
 		if [ -n "$LOG_PARTPATH" ] && ! has_filesystem "$LOG_PARTPATH"; then
-			mke2fs -Fq -t ext4 "$LOG_PARTPATH"
+			mke2fs -Fq -t ext4 "$LOG_PARTPATH" || say "could not format log"
+		fi
+		if ! has_filesystem "$MMC_PARTPATH"; then
+			mke2fs -Fq -t ext4 "$MMC_PARTPATH"
 		fi
 	fi
 
