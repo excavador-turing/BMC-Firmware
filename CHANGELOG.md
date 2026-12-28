@@ -218,6 +218,11 @@ priority and the failover were not tested on a v2.4 board.
   formatted; a second `log` is not appended.
 - **`S01rsyslogd restart` waits until the old process is gone** before it
   starts the new one.
+- **A new card formats a partition it just added**, even if an old
+  filesystem is still behind the rewritten table. An overlay partition
+  without a filesystem is formatted. New nodes are added by the missing
+  numbers, so a gap such as 1, 2 and 4 still finds `log` and `overlay`.
+  A failed `log` format does not keep `overlay` from mounting.
 - **A full collector queue drops rather than stalling local logging.** The
   hand-set drop-in sets `queue.timeoutEnqueue="0"`.
 

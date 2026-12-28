@@ -41,6 +41,32 @@ else
 	bad "a leftover log without a filesystem is formatted, not appended again"
 fi
 
+if grep -q 'NEW_LOG=1' "$SCRIPT" &&
+	grep -q 'force" = 1' "$SCRIPT"; then
+	ok "a partition this start just added is always formatted"
+else
+	bad "a partition this start just added is always formatted"
+fi
+
+if grep -q 'has_filesystem "$MMC_PARTPATH"' "$SCRIPT"; then
+	ok "an overlay partition without a filesystem is formatted"
+else
+	bad "an overlay partition without a filesystem is formatted"
+fi
+
+if grep -q 'add_missing_parts' "$SCRIPT" &&
+	! grep -q 'partx --add --nr "${partno}:$((partno+1))"' "$SCRIPT"; then
+	ok "new partitions are added by missing node, not by assumed consecutive numbers"
+else
+	bad "new partitions are added by missing node, not by assumed consecutive numbers"
+fi
+
+if grep -q 'could not format log' "$SCRIPT"; then
+	ok "a failed log format still lets overlay mount"
+else
+	bad "a failed log format still lets overlay mount"
+fi
+
 if grep -q '/dev/kmsg' "$SCRIPT" &&
 	grep -q 'say()' "$SCRIPT"; then
 	ok "mount_overlay writes its lines to /dev/kmsg"
