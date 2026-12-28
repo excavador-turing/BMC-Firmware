@@ -41,7 +41,7 @@ BR2_PER_PACKAGE_DIRECTORIES=y
 # separate, reviewable changes.
 #
 # 6.18 is a longterm series; .71 is the point release pinned here.
-# Buildroot 2025.02.20 defaults to a 6.12 kernel, and linux/linux.hash
+# Buildroot 2025.02.21 defaults to a 6.12 kernel, and linux/linux.hash
 # lists only the releases that Buildroot was cut against, so it has no sum
 # for 6.18.71. It will not complain: linux.mk puts a custom-version kernel tarball in
 # BR_NO_CHECK_HASH_FOR, so a missing sum means the kernel is downloaded
