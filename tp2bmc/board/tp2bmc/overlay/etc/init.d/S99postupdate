@@ -186,12 +186,21 @@ CURL_BIN=/usr/bin/curl
 HEALTH_TIMEOUT=120
 HEALTH_INTERVAL=3
 
-# How long to wait for the recorded gateway to answer. The link, DHCP and the
-# switch may all still be coming up when the gate gets here, so it retries;
-# each attempt is itself a `ping -c 2 -W 2`.
+# How long to wait for the recorded gateway to answer, counted from the moment
+# the board has a default route. The link and the switch may still be coming up
+# when the gate gets here, so it retries; each attempt is a `ping -c 2 -W 2`.
 GATEWAY_TIMEOUT=60
 GATEWAY_INTERVAL=3
 PING_BIN=ping
+
+# How long to wait for the default route itself. With a static address it is
+# there before the gate runs. With DHCP it comes with the lease, and a lease can
+# take minutes: udhcpc asks three times, pauses 20 s and asks again, a switch
+# port with spanning tree passes nothing for its first 30 to 50 s, and some
+# servers are slow. Before this was a wait of its own, a slow lease used up
+# GATEWAY_TIMEOUT and every update of such a board was rolled back.
+ROUTE_TIMEOUT=300
+IP_BIN=ip
 
 # The tool that reads the U-Boot environment, and the kernel command line,
 # where a tentative boot says "postupdate". Variables, like the paths above,
@@ -336,13 +345,26 @@ rtc_bound() {
 }
 
 #
+# has_default_route
+#
+# True when the board has an IPv4 default route: at once with a static address,
+# after the lease with DHCP.
+#
+has_default_route() {
+	"$IP_BIN" -4 route show default 2>/dev/null | grep -q '^default'
+}
+
+#
 # gateway_reachable
 #
 # True when the gateway the stager saw answering still answers. Reads
 # GATEWAY_NOTE; skipped, with a logged reason, when it names no gateway or
 # says the gateway never answered, so an offline board is never blocked.
-# Retries for up to GATEWAY_TIMEOUT seconds: the interface, its DHCP lease and
-# the switch's forwarding take a while after the kernel is up.
+# Waits first for a default route (ROUTE_TIMEOUT), because without one no ping
+# can leave the board, and then retries the ping for up to GATEWAY_TIMEOUT
+# seconds: the switch's forwarding takes a while after the kernel is up. Without
+# a route in time it still tries the ping, so the verdict and its line in the
+# log are the ping's.
 #
 gateway_reachable() {
 	gw=$(sed -n 's/^GATEWAY=//p' "$GATEWAY_NOTE" 2>/dev/null | head -1 | tr -d '\r')
@@ -359,6 +381,22 @@ gateway_reachable() {
 			;;
 	esac
 
+	routewaited=0
+	while ! has_default_route; do
+		if [ "$routewaited" -eq 0 ]; then
+			log "no default route yet (DHCP?); waiting up to ${ROUTE_TIMEOUT}s for it"
+		fi
+		if [ "$routewaited" -ge "$ROUTE_TIMEOUT" ]; then
+			log "still no default route after ${routewaited}s"
+			break
+		fi
+		sleep "$GATEWAY_INTERVAL"
+		routewaited=$((routewaited + GATEWAY_INTERVAL))
+	done
+	if [ "$routewaited" -gt 0 ] && [ "$routewaited" -lt "$ROUTE_TIMEOUT" ]; then
+		log "default route present after ${routewaited}s"
+	fi
+
 	gwwaited=0
 	while :; do
 		if "$PING_BIN" -c 2 -W 2 "$gw" >/dev/null 2>&1; then
@@ -372,7 +410,7 @@ gateway_reachable() {
 		gwwaited=$((gwwaited + GATEWAY_INTERVAL))
 	done
 
-	log "FAILED: gateway $gw answered before the update and not within ${GATEWAY_TIMEOUT}s of this boot"
+	log "FAILED: gateway $gw answered before the update and not within ${GATEWAY_TIMEOUT}s on this image"
 	return 1
 }
 

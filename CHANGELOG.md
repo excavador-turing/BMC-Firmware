@@ -59,6 +59,12 @@ that and were tested in a browser. **We did not test this version on a v2.4 boar
 
 ### Fixed
 
+- **An update no longer goes back only because DHCP is slow.** After an update the board
+  checks that your router still answers, and goes back to the old firmware if it does not.
+  The 60 seconds for this check also ran while the board still waited for its address, so
+  a board with a slow DHCP server lost every update. The board now waits up to five
+  minutes for its address first. Thank you to Cheshire, who reported it on Discord and
+  found the reason.
 - **The web page now says what a restart of the BMC does to the nodes.** On every board
   the nodes lose their network for about half a minute, because the on-board switch
   restarts too; the text did not say so. On a v2.4 board the page said that every restart

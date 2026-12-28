@@ -115,6 +115,8 @@ jobs:
                  'a gateway that stopped answering is accepted'
           mutate 's|if \[ -z "$gw" \] \|\| \[ "$answered" != "ok" \]; then|if true; then|' \
                  'the gateway is never required to answer'
+          mutate 's|while ! has_default_route; do|while false; do|' \
+                 'a slow DHCP lease uses up the time of the gateway check'
           mutate 's|if ! gateway_reachable; then|if false; then|' \
                  'the gate never asks about the gateway'
           mutate 's|\tif \[ ! -f "$STAGED_NOTE" \]; then|\tif false; then|' \
