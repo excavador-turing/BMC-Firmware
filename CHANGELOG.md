@@ -19,7 +19,15 @@ hardening ([discussion 173](https://github.com/excavador-turing/BMC-Firmware/dis
 wrote the new login answers, and brought Linux and Buildroot up to date.
 KellenRenshaw ([@KellenRenshaw](https://github.com/KellenRenshaw)) and logic
 ([@logic](https://github.com/logic)) gave the ideas for the two new notes in the web
-page. Thank you all.
+page. maximede reported on Discord, from a v2.4 board, that the restart text was wrong
+and that names were missing. Thank you all.
+
+Tested by us on one v2.5.2 board with four running nodes, with the first release
+candidate: the update from the v2.70.0 candidate, and then a full restart through U-Boot.
+The nodes kept running, their network was away for about half a minute, and the settings,
+the keys and the certificate were the same after it. The page for keys and passwords was
+tried on two v2.5.2 boards at once. The new restart text and the node names came after
+that and were tested in a browser. **We did not test this version on a v2.4 board.**
 
 ### Added
 
@@ -30,7 +38,7 @@ page. Thank you all.
   ([discussion 29](https://github.com/excavador-turing/BMC-Firmware/discussions/29)).
   Every board gives its own result, and a warning names the boards that would lose
   their last key. The fleet page is not in this firmware: it is a container of its own,
-  [`turing-fleet`](https://github.com/excavador-turing/BMC-UI/releases/tag/v4.16.0).
+  [`turing-fleet`](https://github.com/excavador-turing/BMC-UI/releases/tag/v4.16.1).
 - Two notes in the web page: which key an automatic certificate is asked for, and why
   the RX drops of GE0 and GE1 can go up slowly on a healthy board.
 
@@ -48,6 +56,17 @@ page. Thank you all.
 - **Buildroot 2025.02.21**, from 2025.02.20. It updates packages in the image, with
   security fixes for glibc, OpenSSL, OpenSSH and libcurl. By danste22
   ([#301](https://github.com/excavador-turing/BMC-Firmware/pull/301)).
+
+### Fixed
+
+- **The web page now says what a restart of the BMC does to the nodes.** On every board
+  the nodes lose their network for about half a minute, because the on-board switch
+  restarts too; the text did not say so. On a v2.4 board the page said that every restart
+  cuts the power of the nodes. With firmware v2.65.0 or newer they normally keep it, but
+  this is not certain: shut them down first if a power loss would do harm. Thank you to
+  maximede.
+- **The names of your nodes are on all tabs of the page Network > Switch**, no longer on
+  the first tab only. Thank you to maximede.
 
 ### Components
 
