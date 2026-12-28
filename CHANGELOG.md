@@ -33,6 +33,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   bakes `log` at 16 MiB and `overlay` at 32 MiB. First boot grows `overlay`
   to the end of the card, once. A second boot changes nothing.
 
+### Fixed
+
+- `mount_overlay` passes the shell checker.
+- **A factory overlay grows by filesystem size, not only partition size.**
+  If power failed after `sfdisk` and before `resize2fs`, the next boot used
+  to leave the overlay at 32 MiB. The grow now runs `resize2fs` when the
+  filesystem is still small. A partition that is not on the root disk is
+  left alone.
+- **The factory `log` image keeps the default ext4 journal**, matching a
+  product card formatted with `mke2fs -t ext4`.
+- **A failed `resize2fs` is written to the log.** The grow used to hide
+  that error, and the next start could then need `e2fsck` with no line
+  saying why.
+
 ### Components
 
 - **bmcd 2.60.0**, from 2.59.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.60.0/CHANGELOG.md)).
@@ -183,17 +197,6 @@ priority and the failover were not tested on a v2.4 board.
   image no longer has; they now run in the shell of the image
   ([#285](https://github.com/excavador-turing/BMC-Firmware/issues/285)). Not yet tried
   on a board.
-- `mount_overlay` passes the shell checker.
-- **A factory overlay grows by filesystem size, not only partition size.**
-  If power failed after `sfdisk` and before `resize2fs`, the next boot used
-  to leave the overlay at 32 MiB. The grow now runs `resize2fs` when the
-  filesystem is still small. A partition that is not on the root disk is
-  left alone.
-- **The factory `log` image keeps the default ext4 journal**, matching a
-  product card formatted with `mke2fs -t ext4`.
-- **A failed `resize2fs` is written to the log.** The grow used to hide
-  that error, and the next start could then need `e2fsck` with no line
-  saying why.
 
 ### Components
 
