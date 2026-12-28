@@ -53,7 +53,7 @@ page. Thank you all.
 
 - **bmcd 2.59.0**, from 2.58.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.59.0/CHANGELOG.md)).
 - **tpi 3.5.0**, from 3.4.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.5.0/CHANGELOG.md)).
-- **BMC-UI 4.16.0**, from 4.15.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.16.0/CHANGELOG.md)).
+- **BMC-UI 4.16.1**, from 4.15.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.16.1/CHANGELOG.md)).
 
 ## [v2.70.0] — 2026-12-28
 
