@@ -62,7 +62,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   no problem. A fault of the `log` partition does not keep `overlay` from
   mounting.
 - **`S01rsyslogd restart` waits until the old process is gone** before it
-  starts the new one, and kills it after 10 seconds.
+  starts the new one, and kills it after 10 seconds. Two restarts at the same
+  time run one after the other, so two daemons never write the same files.
 - **A full collector queue drops rather than stalling local logging.** The
   hand-set drop-in sets `queue.timeoutEnqueue="0"`. A lost collector is tried
   again after 10 seconds, later at least once a minute.

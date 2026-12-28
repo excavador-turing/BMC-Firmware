@@ -6,6 +6,7 @@ IMPORT=${IMPORT:-/usr/sbin/import-syslog-collector}
 # /run is a tmpfs. rsyslog.conf names this directory, and rsyslogd -N1
 # refuses a missing work directory. Create it on every start.
 WORK=${WORK:-/run/rsyslog}
+LOCK=${LOCK:-/var/run/$DAEMON.lock}
 
 RSYSLOGD_ARGS=""
 
@@ -63,10 +64,16 @@ wait_stopped() {
 	rm -f "$PIDFILE"
 }
 
+# One at a time. bmcd restarts rsyslog after each change of the collector or
+# the hostname, and two restarts that overlap leave two daemons running.
 restart() {
-	stop
-	wait_stopped
-	start
+	(
+		flock 9
+		stop
+		wait_stopped
+		# Closed here, or the daemon would hold the lock while it runs.
+		start 9>&-
+	) 9> "$LOCK"
 }
 
 case "$1" in
