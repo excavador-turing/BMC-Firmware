@@ -1,11 +1,11 @@
 #!/bin/sh
 #
-# rsyslog's work directories at start: /etc/init.d/S01rsyslogd.
+# rsyslog's work directory at start: /etc/init.d/S01rsyslogd.
 #
-# /run is a tmpfs, so the directories named by /etc/rsyslog.conf are gone
+# /run is a tmpfs, so the directory named by /etc/rsyslog.conf is gone
 # after every boot. rsyslogd -N1 refuses a missing work directory, and bmcd
 # treats that refusal as a bad collector file. The start script has to
-# create them before the daemon, and before a later check, runs.
+# create it before the daemon, and before a later check, runs.
 #
 # Run:  sh tests/rsyslog-start.sh
 #
@@ -31,24 +31,23 @@ chmod +x "$bin/start-stop-daemon"
 
 export PATH="$bin:$PATH"
 export WORK="$work/rsyslog"
-export RUN_D="$work/rsyslog.d"
 export IMPORT="$work/import"
 export PIDFILE="$work/rsyslogd.pid"
 printf '#!/bin/sh\nexit 0\n' > "$IMPORT"
 chmod +x "$IMPORT"
 
-rm -rf "$WORK" "$RUN_D"
-if "$SCRIPT" start > "$work/out" 2>&1 && [ -d "$WORK" ] && [ -d "$RUN_D" ]; then
-	ok "start creates the rsyslog work directories"
+rm -rf "$WORK"
+if "$SCRIPT" start > "$work/out" 2>&1 && [ -d "$WORK" ]; then
+	ok "start creates the rsyslog work directory"
 else
-	bad "start creates the rsyslog work directories: $(cat "$work/out")"
+	bad "start creates the rsyslog work directory: $(cat "$work/out")"
 fi
 
-rm -rf "$WORK" "$RUN_D"
-if "$SCRIPT" restart > "$work/out" 2>&1 && [ -d "$WORK" ] && [ -d "$RUN_D" ]; then
-	ok "restart creates the rsyslog work directories again"
+rm -rf "$WORK"
+if "$SCRIPT" restart > "$work/out" 2>&1 && [ -d "$WORK" ]; then
+	ok "restart creates the rsyslog work directory again"
 else
-	bad "restart creates the rsyslog work directories again: $(cat "$work/out")"
+	bad "restart creates the rsyslog work directory again: $(cat "$work/out")"
 fi
 
 # stop leaves a live pidfile process; restart must wait until it is gone.
@@ -94,6 +93,17 @@ else
 	bad "restart waits until the old rsyslog process is gone: $(cat "$work/out")"
 fi
 kill "$oldpid" 2>/dev/null || true
+
+# A process that ignores the stop is killed, or two would run.
+sh -c 'trap "" TERM; while :; do sleep 1; done' &
+oldpid=$!
+printf '%s\n' "$oldpid" > "$PIDFILE"
+if "$SCRIPT" restart > "$work/out" 2>&1 && ! kill -0 "$oldpid" 2>/dev/null; then
+	ok "restart kills an rsyslog that does not stop"
+else
+	bad "restart kills an rsyslog that does not stop: $(cat "$work/out")"
+fi
+kill -9 "$oldpid" 2>/dev/null || true
 
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -10,7 +10,6 @@ say() {
 }
 
 MOUNTPOINT=/mnt/overlay
-MMC_PARTLABEL=overlay
 UBI_OVERLAY=overlay
 UBI_SIZE2_4=$((126976*230)) # 230 LEBs
 UBI_SIZE2_5=$((126976*1250)) # 1250 LEB
@@ -26,35 +25,50 @@ overlay_size() {
     fi
 }
 
-# setup_mmc DEVPATH
+# part_on_disk DISK NAME
 #
-# Append the overlay partition. genimage leaves the backup GPT off the
-# image (gpt-no-backup), so move that header to the end of the card
-# first. Called only when the overlay partition does not yet exist.
-#
-# The DEVPATH parameter is the path to the MMC block device itself
-# (e.g. `/dev/mmcblk0`)
-#
-# This sets the MMC_PARTPATH variable to `/dev/mmcblk#p#`
-#
-# PARTLABEL on this disk only. blkid searches every disk.
+# The partition with this name on this disk. A second disk can hold one with
+# the same name. The name is read from the partition table: after a rename the
+# kernel keeps the old one.
 part_on_disk() {
-	disk=$1
-	label=$2
-	found=$(blkid -o device -lt PARTLABEL="$label" 2>/dev/null || true)
-	case "$found" in
-		"$disk"p*) printf '%s\n' "$found" ;;
-	esac
+	for part in "$1"p*; do
+		[ -e "$part" ] || continue
+		name=$(blkid -p -o value -s PART_ENTRY_NAME "$part" 2>/dev/null || true)
+		if [ "$name" = "$2" ]; then
+			printf '%s\n' "$part"
+			return 0
+		fi
+	done
 }
 
-has_filesystem() {
-	type=$(blkid -o value -s TYPE "$1" 2>/dev/null || true)
-	[ -n "$type" ]
+# is_empty PARTITION
+#
+# True only when nothing is on it. A partition that cannot be read, or an ext4
+# whose first superblock is damaged, is not empty: formatting it would destroy
+# settings that e2fsck can still save.
+is_empty() {
+	dd if="$1" of=/dev/null bs=1024 count=128 2>/dev/null || return 1
+	# This also succeeds without a filesystem, because blkid then still
+	# finds the entry in the partition table.
+	found=$(blkid -p -o value -s TYPE -s PTTYPE -s USAGE "$1" 2>/dev/null) || return 1
+	[ -z "$found" ] || return 1
+	# The second superblock of ext4, for each block size. dumpe2fs can
+	# report an error and still have read it, so look at what it printed.
+	for copy in "8193 1024" "16384 2048" "32768 4096"; do
+		found=$(dumpe2fs -h -o superblock="${copy% *}" -o blocksize="${copy#* }" "$1" 2>/dev/null || true)
+		case "$found" in
+		*"Filesystem volume name:"*)
+			say "$1 holds a damaged ext4 filesystem; it is not formatted"
+			return 1
+			;;
+		esac
+	done
+	return 0
 }
 
 # After sfdisk the kernel may not have the new nodes. A gap in the
 # numbers, for example 1, 2 and 4, means the new partitions are not
-# next_partno and next_partno+1. Add every missing node the table names.
+# the last ones. Add every missing node the table names.
 add_missing_parts() {
 	n=1
 	while [ "$n" -le 16 ]; do
@@ -65,64 +79,42 @@ add_missing_parts() {
 	done
 }
 
-# A partition this start just added is always formatted. An old
-# filesystem can still sit behind a rewritten partition table.
-format_part() {
-	path=$1
-	force=$2
-	if [ "$force" = 1 ] || ! has_filesystem "$path"; then
-		mke2fs -Fq -t ext4 "$path"
-	fi
+# append_parts DISK LAYOUT...
+#
+# genimage leaves the backup GPT off the image (gpt-no-backup), so move that
+# header to the end of the card first.
+#
+# Root is a partition on this disk, so the kernel will not replace the
+# whole table. --no-reread skips sfdisk's "disk in use" refusal.
+# --no-tell-kernel skips the BLKRRPART that fails for the same reason.
+# partx adds only the new slot. partprobe cannot.
+append_parts() {
+	disk=$1
+	shift
+	sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "$disk"
+	printf '%s\n' "$@" | sfdisk --no-reread --no-tell-kernel --append "$disk"
+	add_missing_parts "$disk"
 }
 
-setup_mmc() {
-	DEVPATH=$1
-	NEW_LOG=0
-	NEW_OVERLAY=0
+# finish_part DISK PARTITION NAME
+#
+# Format a partition this script added, then give it its real name. The name
+# is the proof that the format was complete: a power cut before the rename
+# leaves NAME-new, and the next start formats it again. It is always
+# formatted, because an old filesystem can still sit behind a new table.
+finish_part() {
+	mke2fs -Fq -t ext4 "$2" && rename_part "$1" "$2" "$3"
+}
 
-	LOG_PARTPATH=$(part_on_disk "$DEVPATH" log)
-	MMC_PARTPATH=$(part_on_disk "$DEVPATH" overlay)
-
-	# The type and the name are what blkid later matches: PARTLABEL=overlay.
-	# Root is a partition on this disk, so the kernel will not replace the
-	# whole table. --no-reread skips sfdisk's "disk in use" refusal.
-	# --no-tell-kernel skips the BLKRRPART that fails for the same reason.
-	# partx adds only the new slot. partprobe cannot.
-	if [ -z "$LOG_PARTPATH" ] && [ -z "$MMC_PARTPATH" ]; then
-		sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "$DEVPATH"
-		# Both partitions in one append. A power cut between two appends
-		# used to leave log without a filesystem, and the next start could
-		# add a second log.
-		printf '%s\n' 'size=16MiB,type=linux,name=log' 'type=linux,name=overlay' |
-			sfdisk --no-reread --no-tell-kernel --append "$DEVPATH"
-		add_missing_parts "$DEVPATH"
-		NEW_LOG=1
-		NEW_OVERLAY=1
-	elif [ -z "$MMC_PARTPATH" ]; then
-		# A previous boot left log. Do not append another.
-		sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "$DEVPATH"
-		printf '%s\n' 'type=linux,name=overlay' |
-			sfdisk --no-reread --no-tell-kernel --append "$DEVPATH"
-		add_missing_parts "$DEVPATH"
-		NEW_OVERLAY=1
-	fi
-
-	LOG_PARTPATH=$(part_on_disk "$DEVPATH" log)
-	MMC_PARTPATH=$(part_on_disk "$DEVPATH" overlay)
-	if [ ! -e "$LOG_PARTPATH" ] || [ ! -e "$MMC_PARTPATH" ]; then
-		say "log or overlay partition did not appear"
-		exit 1;
-	fi
-
-	# A failed log format must not keep overlay from being mounted.
-	format_part "$LOG_PARTPATH" "$NEW_LOG" || say "could not format log"
-	format_part "$MMC_PARTPATH" "$NEW_OVERLAY"
+rename_part() {
+	sfdisk -q --no-reread --no-tell-kernel --part-label "$1" "${2##*p}" "$3"
 }
 
 #
 # mount_mmc DEVPATH
 #
-# Mount /mnt/overlay from the MMC partition
+# Mount /mnt/overlay from the MMC partition, and make that partition first if
+# the card does not have it.
 #
 # The DEVPATH parameter is the path to the MMC block device itself
 # (e.g. `/dev/mmcblk0`)
@@ -130,28 +122,56 @@ setup_mmc() {
 mount_mmc() {
 	DEVPATH=$1
 
-	# Search for a partition with the proper label on this disk
-	MMC_PARTPATH=$(part_on_disk "$DEVPATH" "$MMC_PARTLABEL")
+	LOG=$(part_on_disk "$DEVPATH" log)
+	LOG_NEW=$(part_on_disk "$DEVPATH" log-new)
+	OVERLAY=$(part_on_disk "$DEVPATH" overlay)
+	OVERLAY_NEW=$(part_on_disk "$DEVPATH" overlay-new)
 
-	# If it doesn't exist, create it
-	if [ ! -n "$MMC_PARTPATH" ]; then
-		# Defines MMC_PARTPATH in the process
-		setup_mmc "$DEVPATH"
-	else
-		# Overlay is already there. A previous boot may have left log
-		# or overlay without a filesystem; format that named partition,
-		# do not append.
-		LOG_PARTPATH=$(part_on_disk "$DEVPATH" log)
-		if [ -n "$LOG_PARTPATH" ] && ! has_filesystem "$LOG_PARTPATH"; then
-			mke2fs -Fq -t ext4 "$LOG_PARTPATH" || say "could not format log"
+	if [ -z "$OVERLAY" ] && [ -z "$OVERLAY_NEW" ]; then
+		# Both in one append, so a card never gets a second log.
+		if [ -z "$LOG" ] && [ -z "$LOG_NEW" ]; then
+			append_parts "$DEVPATH" 'size=16MiB,type=linux,name=log-new' 'type=linux,name=overlay-new'
+		else
+			append_parts "$DEVPATH" 'type=linux,name=overlay-new'
 		fi
-		if ! has_filesystem "$MMC_PARTPATH"; then
-			mke2fs -Fq -t ext4 "$MMC_PARTPATH"
+		LOG_NEW=$(part_on_disk "$DEVPATH" log-new)
+		OVERLAY_NEW=$(part_on_disk "$DEVPATH" overlay-new)
+		if [ -z "$OVERLAY_NEW" ]; then
+			say "the overlay partition did not appear"
+			exit 1
 		fi
 	fi
 
+	# A fault of the log partition never keeps overlay from being mounted.
+	# S00varlog then keeps the logs in RAM.
+	if [ -z "$LOG" ] && [ -n "$LOG_NEW" ]; then
+		finish_part "$DEVPATH" "$LOG_NEW" log || say "could not make the log partition"
+	elif [ -n "$LOG" ] && is_empty "$LOG"; then
+		say "the log partition is empty; formatting it"
+		{ rename_part "$DEVPATH" "$LOG" log-new && finish_part "$DEVPATH" "$LOG" log; } ||
+			say "could not format the log partition"
+	fi
+
+	if [ -n "$OVERLAY" ] && is_empty "$OVERLAY"; then
+		# Older firmware could leave this after a power cut. It goes back to
+		# its first name, so a power cut here is repaired as well.
+		say "the overlay partition is empty; formatting it"
+		rename_part "$DEVPATH" "$OVERLAY" overlay-new
+		OVERLAY_NEW=$OVERLAY
+		OVERLAY=
+	fi
+	if [ -z "$OVERLAY" ]; then
+		# Not mounted under the name overlay-new: the next start would
+		# format it, with the settings in it.
+		if ! finish_part "$DEVPATH" "$OVERLAY_NEW" overlay; then
+			say "could not make the overlay partition"
+			exit 1
+		fi
+		OVERLAY=$OVERLAY_NEW
+	fi
+
 	# Mount it on the mountpoint
-	mount "$MMC_PARTPATH" "$MOUNTPOINT"
+	mount "$OVERLAY" "$MOUNTPOINT"
 }
 
 #

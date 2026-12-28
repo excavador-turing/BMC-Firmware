@@ -2,7 +2,7 @@
 #
 # Size rotation of one system-log file: /usr/sbin/rotate-log.
 #
-# rsyslog calls this when a file reaches 512 KiB. Two copies stay: .1 and .2.
+# rsyslog calls this when a file reaches 128 KiB. Two copies stay: .1 and .2.
 #
 # Run:  sh tests/rotate-log.sh
 #

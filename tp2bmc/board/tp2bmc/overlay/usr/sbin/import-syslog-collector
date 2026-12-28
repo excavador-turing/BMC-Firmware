@@ -69,5 +69,7 @@ action(
 	queue.size="1000"
 	queue.timeoutEnqueue="0"
 	action.resumeRetryCount="-1"
+	action.resumeInterval="10"
+	action.resumeIntervalMax="60"
 )
 EOF
