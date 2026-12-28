@@ -52,6 +52,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   group-descriptor blocks, so `resize2fs` stopped on a 128 GB card and left
   the filesystem damaged. The factory overlay is created with room to grow
   to 2 TiB.
+- **`mount_overlay` finds `overlay` on the disk the board started from.**
+  `blkid` without a disk walks every device. The grow path already refused a
+  partition that was not on that disk. The factory-card test keeps a second
+  overlay on another loop, and waits until udev has finished with the disk.
 
 ### Components
 

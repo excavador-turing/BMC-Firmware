@@ -24,9 +24,11 @@ bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$*"; }
 
 work=$(mktemp -d)
 DISK=
+DECOY=
 cleanup() {
 	umount "$work/overlay" 2>/dev/null
 	[ -z "$DISK" ] || losetup -d "$DISK"
+	[ -z "$DECOY" ] || losetup -d "$DECOY"
 	rm -rf "$work"
 }
 trap cleanup EXIT
@@ -58,6 +60,21 @@ start() {
 	umount "$work/overlay" 2>/dev/null
 	[ -z "$DISK" ] || losetup -d "$DISK"
 	DISK=$(losetup -P -f --show "$work/card")
+	# The runner's udev can still be creating the partition nodes, and it
+	# can take them away again while it probes the disk.
+	n=0
+	while [ "$n" -lt 50 ]; do
+		name=$(blkid -p -o value -s PART_ENTRY_NAME "${DISK}p4" 2>/dev/null || true)
+		[ "$name" = overlay ] && break
+		n=$((n + 1))
+		sleep 0.1
+	done
+	if command -v udevadm > /dev/null 2>&1; then
+		udevadm settle --timeout=5 > /dev/null 2>&1 || true
+	fi
+	if command -v flock > /dev/null 2>&1; then
+		flock -x "$DISK" true || true
+	fi
 	echo 0 > "$work/steps"
 	PATH="$work/bin:$PATH" sh "$work/mount_mmc" "$DISK" > "$work/out" 2>&1 < /dev/null
 }
@@ -84,12 +101,29 @@ new_card() {
 	export CUT
 }
 
+# A runner can hold another disk whose partition is also named overlay.
+# blkid without a disk walks every device, so the start has to look here.
+make_decoy() {
+	truncate -s 64M "$work/decoy"
+	printf 'label: gpt\nsize=32MiB,name=overlay\n' | sfdisk -q "$work/decoy"
+	DECOY=$(losetup -P -f --show "$work/decoy")
+	n=0
+	while [ "$n" -lt 50 ]; do
+		name=$(blkid -p -o value -s PART_ENTRY_NAME "${DECOY}p1" 2>/dev/null || true)
+		[ "$name" = overlay ] && break
+		n=$((n + 1))
+		sleep 0.1
+	done
+	mke2fs -Fq -t ext4 "${DECOY}p1"
+}
+
 mib() { df -m "$work/overlay" | awk 'NR == 2 { print $2 }'; }
 large=$(($(truncate -s "$CARD" "$work/size" && stat -c %s "$work/size") / 1024 / 1024 * 85 / 100))
 grown() {
 	mountpoint -q "$work/overlay" && [ "$(mib)" -gt "$large" ] && [ -e "$work/overlay/kept" ]
 }
 
+make_decoy
 new_card
 if start && grown; then
 	ok "the overlay grows to $(mib) MiB and keeps its files"
@@ -105,18 +139,27 @@ fi
 
 cut=1
 failed=
+: > "$work/fail"
 while [ "$cut" -le "$steps" ]; do
 	new_card
 	CUT=$cut
-	start && [ -e "$work/overlay/kept" ] || failed="$failed $cut(start)"
+	start && [ -e "$work/overlay/kept" ] || {
+		failed="$failed $cut(start)"
+		echo "cut $cut start:" >> "$work/fail"
+		cat "$work/out" >> "$work/fail"
+	}
 	CUT=999
-	start && grown || failed="$failed $cut"
+	start && grown || {
+		failed="$failed $cut"
+		echo "cut $cut recovery:" >> "$work/fail"
+		cat "$work/out" >> "$work/fail"
+	}
 	cut=$((cut + 1))
 done
 if [ "$steps" -ge 4 ] && [ -z "$failed" ]; then
 	ok "a power cut at each of the $steps steps still mounts, and the next start finishes"
 else
-	bad "a power cut is not repaired at step:$failed (of $steps)"
+	bad "a power cut is not repaired at step:$failed (of $steps): $(cat "$work/fail")"
 fi
 
 umount "$work/overlay"

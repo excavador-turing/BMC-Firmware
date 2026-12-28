@@ -60,6 +60,22 @@ setup_mmc() {
 	mke2fs -Fq -t ext4 "$MMC_PARTPATH"
 }
 
+# part_on_disk DISK NAME
+#
+# The partition with this name on this disk. A second disk can hold one with
+# the same name. The name is read from the partition table: after a rename the
+# kernel keeps the old one.
+part_on_disk() {
+	for part in "$1"p*; do
+		[ -e "$part" ] || continue
+		name=$(blkid -p -o value -s PART_ENTRY_NAME "$part" 2>/dev/null || true)
+		if [ "$name" = "$2" ]; then
+			printf '%s\n' "$part"
+			return 0
+		fi
+	done
+}
+
 #
 # mount_mmc DEVPATH
 #
@@ -71,8 +87,9 @@ setup_mmc() {
 mount_mmc() {
 	DEVPATH=$1
 
-	# Search for a partition with the proper label
-	MMC_PARTPATH=$(blkid -o device -lt PARTLABEL="$MMC_PARTLABEL" || true)
+	# Search for overlay on this disk. blkid without a disk walks every
+	# device, and a runner or a second card can hold another overlay.
+	MMC_PARTPATH=$(part_on_disk "$DEVPATH" "$MMC_PARTLABEL")
 
 	# If it doesn't exist, create it
 	if [ ! -n "$MMC_PARTPATH" ]; then
@@ -112,8 +129,8 @@ grow_failed() {
 grow_factory_overlay() {
 	DEVPATH=$1
 	PARTPATH=$2
-	# blkid searches every disk; sfdisk changes DEVPATH. Refuse a path
-	# that is not a partition of the root disk.
+	# The caller looks overlay up on DEVPATH. Refuse a path that is
+	# not a partition of that disk, so sfdisk cannot change another one.
 	case "$PARTPATH" in
 		"$DEVPATH"p*) ;;
 		*) return 0 ;;
