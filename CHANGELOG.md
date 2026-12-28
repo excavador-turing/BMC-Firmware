@@ -20,14 +20,16 @@ wrote the new login answers, and brought Linux and Buildroot up to date.
 KellenRenshaw ([@KellenRenshaw](https://github.com/KellenRenshaw)) and logic
 ([@logic](https://github.com/logic)) gave the ideas for the two new notes in the web
 page. maximede reported on Discord, from a v2.4 board, that the restart text was wrong
-and that names were missing. Thank you all.
+and that names were missing. Cheshire found on Discord why updates went back on a board
+with slow DHCP. Thank you all.
 
-Tested by us on one v2.5.2 board with four running nodes, with the first release
-candidate: the update from the v2.70.0 candidate, and then a full restart through U-Boot.
-The nodes kept running, their network was away for about half a minute, and the settings,
-the keys and the certificate were the same after it. The page for keys and passwords was
-tried on two v2.5.2 boards at once. The new restart text and the node names came after
-that and were tested in a browser. **We did not test this version on a v2.4 board.**
+Tested by us on one v2.5.2 board with four running nodes, with the release candidates:
+three updates in a row and a full restart through U-Boot. The nodes kept running, their
+network was away for about half a minute, and the settings, the keys and the certificate
+were the same after it. The page for keys and passwords was tried on two v2.5.2 boards at
+once. The new restart text and the node names were tested in a browser. The longer wait
+for DHCP was tested with the scripts of the image, not on a board with a slow DHCP
+server. **We did not test this version on a v2.4 board.**
 
 ### Added
 
