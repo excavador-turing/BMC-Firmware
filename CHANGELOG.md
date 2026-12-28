@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.71.0] — 2026-12-28
+
 **SSH keys and the password, on one board or on many at once.**
 danste22 ([@danste22](https://github.com/danste22)) made this a part of the plan for
 hardening ([discussion 173](https://github.com/excavador-turing/BMC-Firmware/discussions/173)),
