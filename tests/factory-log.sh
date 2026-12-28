@@ -20,6 +20,20 @@ else
 	bad "a 32 MiB factory overlay is grown once"
 fi
 
+if grep -q 'ext4_bytes' "$SCRIPT" &&
+	grep -q 'fs_size' "$SCRIPT" &&
+	grep -q 'fs_size" -lt "$part_size"' "$SCRIPT"; then
+	ok "overlay growth compares the filesystem size with the partition"
+else
+	bad "overlay growth compares the filesystem size with the partition"
+fi
+
+if grep -q '"$DEVPATH"p\*' "$SCRIPT"; then
+	ok "overlay growth refuses a partition that is not on the root disk"
+else
+	bad "overlay growth refuses a partition that is not on the root disk"
+fi
+
 if grep -q 'label = "log"' tp2bmc/board/tp2bmc/factory_overlay_conf.diff &&
 	grep -q 'size = 16M' tp2bmc/board/tp2bmc/factory_overlay_conf.diff &&
 	grep -q 'size = 32M' tp2bmc/board/tp2bmc/factory_overlay_conf.diff; then
@@ -40,6 +54,16 @@ if patch "$patched" < tp2bmc/board/tp2bmc/factory_overlay_conf.diff >/dev/null &
 	ok "the factory genimage patch keeps both image sizes"
 else
 	bad "the factory genimage patch keeps both image sizes"
+fi
+
+# Product-card mke2fs -t ext4 keeps the default journal. A reduced
+# feature list on factory log would drop it.
+log_block=$(awk '/image factory_log.ext4/,/^}/' "$patched")
+if printf '%s\n' "$log_block" | grep -q 'label = "log"' &&
+	! printf '%s\n' "$log_block" | grep -q 'features'; then
+	ok "the factory log image keeps the default ext4 journal"
+else
+	bad "the factory log image keeps the default ext4 journal"
 fi
 rm -f "$patched"
 
