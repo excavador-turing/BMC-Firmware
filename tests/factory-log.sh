@@ -34,6 +34,13 @@ else
 	bad "overlay growth refuses a partition that is not on the root disk"
 fi
 
+if grep -q 'resize2fs failed' "$SCRIPT" &&
+	! grep -q 'resize2fs "$PARTPATH" >/dev/null 2>&1 || true' "$SCRIPT"; then
+	ok "a failed resize2fs is written to the log"
+else
+	bad "a failed resize2fs is written to the log"
+fi
+
 if grep -q 'label = "log"' tp2bmc/board/tp2bmc/factory_overlay_conf.diff &&
 	grep -q 'size = 16M' tp2bmc/board/tp2bmc/factory_overlay_conf.diff &&
 	grep -q 'size = 32M' tp2bmc/board/tp2bmc/factory_overlay_conf.diff; then
