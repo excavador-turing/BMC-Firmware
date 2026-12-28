@@ -1,0 +1,49 @@
+#!/bin/sh
+#
+# Before the network starts (S40network): let bmcd bring an
+# /etc/network/interfaces that an earlier bmcd wrote up to date (#312).
+#
+# The daemon does that too, but it starts after the network. On the first boot
+# of an updated board the network would still come up from the old file, and a
+# DHCP lease could come from the wrong VLAN, which makes the update go back.
+#
+# What is rewritten, and when a file is left alone, is bmcd's decision. This
+# script only runs it, and never holds the boot up for it.
+#
+# /etc is already the writable overlay here: preinit mounts it before init.
+
+BMCD=${BMCD:-/usr/bin/bmcd}
+# Seconds. It reads two small files and writes one.
+REWRITE_LIMIT=${REWRITE_LIMIT:-10}
+
+rewrite() {
+	[ -x "$BMCD" ] || return 0
+
+	# No --config: a bmcd that does not know the option stops at its command
+	# line and never starts as a daemon.
+	"$BMCD" --rewrite-interfaces < /dev/null &
+	pid=$!
+	waited=0
+	while kill -0 "$pid" 2> /dev/null; do
+		if [ "$waited" -ge "$REWRITE_LIMIT" ]; then
+			# Not waited for: a process stuck in the kernel would not end.
+			kill -9 "$pid" 2> /dev/null
+			echo "interfaces: bmcd did not finish in ${REWRITE_LIMIT}s, going on without it"
+			return 0
+		fi
+		sleep 1
+		waited=$((waited + 1))
+	done
+	wait "$pid" || echo "interfaces: bmcd --rewrite-interfaces failed with status $?, going on"
+}
+
+case "$1" in
+start | "")
+	rewrite
+	;;
+*)
+	# rcK calls every script with `stop`; there is nothing to undo.
+	;;
+esac
+
+exit 0

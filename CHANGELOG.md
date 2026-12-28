@@ -13,6 +13,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **With VLANs and DHCP, the BMC no longer takes its address from the wrong network.**
+  The lease request could go out before the VLANs of your switch layout were set, so a
+  DHCP server on another VLAN could answer. The BMC was then unreachable until the lease
+  ran out, and an update could go back to the old firmware. This also holds for the
+  first boot after the update: the network settings file is brought up to date before
+  the network starts. A file that you wrote by hand is not touched. Thank you to mdella
+  ([@mdella](https://github.com/mdella)), who reported it and found the cause
+  ([#312](https://github.com/excavador-turing/BMC-Firmware/issues/312)).
+
 ## [v2.71.0] — 2026-12-28
 
 **SSH keys and the password, on one board or on many at once.**
