@@ -89,19 +89,26 @@ mount_mmc() {
 	mount "$MMC_PARTPATH" "$MOUNTPOINT"
 }
 
-# grow_factory_overlay DEVPATH PARTPATH
-#
-# Resize a 32 MiB factory overlay to the rest of the card. A second boot
-# sees a larger overlay and does nothing. Failure is not fatal: the board
-# still mounts the 32 MiB overlay.
 # ext4 size in bytes, from the superblock. Empty when it cannot be read.
 ext4_bytes() {
-	blocks=$(tune2fs -l "$1" 2>/dev/null | awk '/^Block count:/ { print $3 }')
-	bsize=$(tune2fs -l "$1" 2>/dev/null | awk '/^Block size:/ { print $3 }')
-	[ -n "$blocks" ] && [ -n "$bsize" ] || return 1
-	echo $((blocks * bsize))
+	tune2fs -l "$1" 2>/dev/null | awk '
+		/^Block count:/ { blocks = $3 }
+		/^Block size:/ { size = $3 }
+		END { if (blocks && size) printf "%.0f\n", blocks * size }'
 }
 
+grow_failed() {
+	echo "mount_overlay: $*"
+	printf '<4>mount_overlay: %s\n' "$*" > /dev/kmsg 2>/dev/null || true
+}
+
+# grow_factory_overlay DEVPATH PARTPATH
+#
+# A factory card has an overlay of 32 MiB. Grow the partition to the end of
+# the card, then the filesystem to the end of the partition. Each looks at
+# what is there, so a power cut between the two is finished by the next start.
+#
+# Nothing here is fatal: the board still mounts the overlay it has.
 grow_factory_overlay() {
 	DEVPATH=$1
 	PARTPATH=$2
@@ -114,34 +121,32 @@ grow_factory_overlay() {
 
 	part_size=$(blockdev --getsize64 "$PARTPATH" 2>/dev/null || echo 0)
 	[ "$part_size" -gt 0 ] || return 0
-	fs_size=$(ext4_bytes "$PARTPATH" || echo 0)
-
-	# Grow a factory overlay that is still 32 MiB. A later boot whose
-	# partition is already large still has to grow the filesystem if
-	# power failed after sfdisk and before resize2fs.
 	if [ "$part_size" -le $((33 * 1024 * 1024)) ]; then
 		partno=${PARTPATH##*p}
-		sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "$DEVPATH" || return 0
-		printf '%s\n' ', +' | sfdisk --no-reread --no-tell-kernel -N "$partno" "$DEVPATH" || return 0
+		if ! sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "$DEVPATH" ||
+			! printf '%s\n' ', +' | sfdisk --no-reread --no-tell-kernel -N "$partno" "$DEVPATH"; then
+			grow_failed "the overlay partition could not grow"
+			return 0
+		fi
 		partx --update --nr "$partno" "$DEVPATH" || true
 		part_size=$(blockdev --getsize64 "$PARTPATH" 2>/dev/null || echo 0)
 	fi
 
-	if [ "$fs_size" -gt 0 ] && [ "$part_size" -gt 0 ] && [ "$fs_size" -lt "$part_size" ]; then
-		grow_fs=1
-	elif [ "$fs_size" -eq 0 ] && [ "$part_size" -gt $((33 * 1024 * 1024)) ]; then
-		grow_fs=1
-	elif [ "$part_size" -le $((33 * 1024 * 1024)) ]; then
-		grow_fs=1
-	else
-		grow_fs=0
+	# mke2fs leaves a few MiB at the end unused when they are too small for a
+	# block group. That is not a filesystem that still has to grow.
+	fs_size=$(ext4_bytes "$PARTPATH" || true)
+	[ -n "$fs_size" ] || return 0
+	[ $((part_size - fs_size)) -gt $((8 * 1024 * 1024)) ] || return 0
+
+	# resize2fs refuses a filesystem that was not checked. 1 means that
+	# e2fsck corrected something.
+	status=0
+	e2fsck -fp "$PARTPATH" || status=$?
+	if [ "$status" -gt 1 ]; then
+		grow_failed "e2fsck returned $status; the overlay keeps its size"
+		return 0
 	fi
-	if [ "$grow_fs" = 1 ]; then
-		if ! resize2fs "$PARTPATH"; then
-			echo "mount_overlay: resize2fs failed; the next start may need e2fsck"
-			printf '<6>mount_overlay: resize2fs failed; the next start may need e2fsck\n' > /dev/kmsg 2>/dev/null || true
-		fi
-	fi
+	resize2fs "$PARTPATH" || grow_failed "resize2fs failed; the overlay keeps its size"
 }
 
 #

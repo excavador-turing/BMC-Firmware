@@ -36,16 +36,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - `mount_overlay` passes the shell checker.
+- **The image has `resize2fs`.** It was missing, so only the partition of a
+  factory overlay grew, and the filesystem stayed at 32 MiB. The build now
+  fails without it.
 - **A factory overlay grows by filesystem size, not only partition size.**
-  If power failed after `sfdisk` and before `resize2fs`, the next boot used
-  to leave the overlay at 32 MiB. The grow now runs `resize2fs` when the
-  filesystem is still small. A partition that is not on the root disk is
-  left alone.
+  If power fails after `sfdisk` and before `resize2fs`, the next boot
+  finishes the work. `e2fsck` checks the filesystem first. A card whose
+  filesystem already fills its partition, up to 8 MiB, is left alone, and
+  so is a partition that is not on the root disk.
 - **The factory `log` image keeps the default ext4 journal**, matching a
   product card formatted with `mke2fs -t ext4`.
-- **A failed `resize2fs` is written to the log.** The grow used to hide
-  that error, and the next start could then need `e2fsck` with no line
-  saying why.
+- **A failed grow is written to the log**, with the step that failed. The
+  board still starts with the overlay it has.
 
 ### Components
 

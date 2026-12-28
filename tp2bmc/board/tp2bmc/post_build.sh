@@ -133,3 +133,8 @@ if [ -f "${mconf}" ]; then
 		printf '2-1(\\.[1-4])?(:.*)?\troot:root\t660\t*/usr/bin/%s\n' "${mdev_script}" >>"${mconf}"
 	fi
 fi
+
+# Without it a factory card keeps an overlay of 32 MiB. Buildroot does not
+# build it by default, and nothing else in the image would miss it.
+[ -x "${TARGET_DIR}/sbin/resize2fs" ] || [ -x "${TARGET_DIR}/usr/sbin/resize2fs" ] ||
+	{ echo "post_build.sh: resize2fs is missing" >&2; exit 1; }
