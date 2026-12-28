@@ -20,14 +20,22 @@ driver ([#270](https://github.com/excavador-turing/BMC-Firmware/pull/270)), the 
 ([BMC-UI #94](https://github.com/excavador-turing/BMC-UI/pull/94)).
 j0ju ([@j0ju](https://github.com/j0ju)) tried the driver in their own image.
 danste22 ([@danste22](https://github.com/danste22)) found that the factory card did not
-start its tests. Thank you all.
+start its tests. logic ([@logic](https://github.com/logic)) tested the release candidate on
+a v2.4 board and on a v2.5.2 board
+([discussion 283](https://github.com/excavador-turing/BMC-Firmware/discussions/283)).
+Thank you all.
 
 Tested by us on one v2.5.2 board with four running nodes, with a test version of the
 switch work: limits in both directions, priority on a full uplink, failover with each
 cable's port down in turn, trials that go back by themselves, and a restart of the BMC.
 The nodes lose their network for about seven seconds when you change the uplink mode, and
 for about 20 seconds when the BMC restarts; they keep running.
-**We did not test this firmware on a v2.4 board.**
+The release candidate then ran on the same board. It came back by itself after the update
+and after the board was without power, with the same settings.
+
+**On a v2.4 board**, logic updated from v2.69.0 to the release candidate: the board started
+well, the four nodes stayed on, and the new tabs show what they should. The limits, the
+priority and the failover were not tested on a v2.4 board.
 
 ### Added
 
