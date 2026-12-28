@@ -191,6 +191,9 @@ priority and the failover were not tested on a v2.4 board.
   left alone.
 - **The factory `log` image keeps the default ext4 journal**, matching a
   product card formatted with `mke2fs -t ext4`.
+- **A failed `resize2fs` is written to the log.** The grow used to hide
+  that error, and the next start could then need `e2fsck` with no line
+  saying why.
 
 ### Components
 

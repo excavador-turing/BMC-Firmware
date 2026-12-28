@@ -128,11 +128,19 @@ grow_factory_overlay() {
 	fi
 
 	if [ "$fs_size" -gt 0 ] && [ "$part_size" -gt 0 ] && [ "$fs_size" -lt "$part_size" ]; then
-		resize2fs "$PARTPATH" >/dev/null 2>&1 || true
+		grow_fs=1
 	elif [ "$fs_size" -eq 0 ] && [ "$part_size" -gt $((33 * 1024 * 1024)) ]; then
-		resize2fs "$PARTPATH" >/dev/null 2>&1 || true
+		grow_fs=1
 	elif [ "$part_size" -le $((33 * 1024 * 1024)) ]; then
-		resize2fs "$PARTPATH" >/dev/null 2>&1 || true
+		grow_fs=1
+	else
+		grow_fs=0
+	fi
+	if [ "$grow_fs" = 1 ]; then
+		if ! resize2fs "$PARTPATH"; then
+			echo "mount_overlay: resize2fs failed; the next start may need e2fsck"
+			printf '<6>mount_overlay: resize2fs failed; the next start may need e2fsck\n' > /dev/kmsg 2>/dev/null || true
+		fi
 	fi
 }
 
