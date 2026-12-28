@@ -62,6 +62,7 @@ GATEWAY_INTERVAL=1
 # The wait for a default route, five seconds instead of five minutes.
 # shellcheck disable=SC2034
 ROUTE_TIMEOUT=5
+# shellcheck disable=SC2034
 IP_BIN="$WORK/ip"
 
 # The marker the gate reads to tell "an interrupted fork staging" from "another
