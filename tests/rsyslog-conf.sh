@@ -35,3 +35,18 @@ sed \
 
 rsyslogd -N1 -f "$work/rsyslog.conf"
 echo "rsyslog.conf parsed"
+
+# Includes must run before the stop rules, or a collector never sees
+# auth, authpriv or local0.
+etc_include=$(grep -n 'include(file="/etc/rsyslog.d/\*.conf"' "$conf" | head -n 1 | cut -d: -f1)
+run_include=$(grep -n 'include(file="/run/rsyslog.d/\*.conf"' "$conf" | head -n 1 | cut -d: -f1)
+first_stop=$(grep -n '^[[:space:]]*stop$' "$conf" | head -n 1 | cut -d: -f1)
+if [ -z "$etc_include" ] || [ -z "$run_include" ] || [ -z "$first_stop" ]; then
+	echo "rsyslog.conf is missing an include or a stop" >&2
+	exit 1
+fi
+if [ "$etc_include" -ge "$first_stop" ] || [ "$run_include" -ge "$first_stop" ]; then
+	echo "collector includes must appear before the stop rules" >&2
+	exit 1
+fi
+echo "collector includes run before stop"

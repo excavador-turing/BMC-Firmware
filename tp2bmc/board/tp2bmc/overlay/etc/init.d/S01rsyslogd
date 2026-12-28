@@ -1,7 +1,7 @@
 #!/bin/sh
 
 DAEMON="rsyslogd"
-PIDFILE="/var/run/$DAEMON.pid"
+PIDFILE=${PIDFILE:-/var/run/$DAEMON.pid}
 IMPORT=${IMPORT:-/usr/sbin/import-syslog-collector}
 # /run is a tmpfs. rsyslog.conf names these directories, and rsyslogd -N1
 # refuses a missing work directory. Create them on every start.
@@ -44,9 +44,24 @@ stop() {
 	return "$status"
 }
 
+wait_stopped() {
+	n=0
+	while [ "$n" -lt 10 ]; do
+		if [ ! -f "$PIDFILE" ]; then
+			return 0
+		fi
+		pid=$(cat "$PIDFILE" 2>/dev/null || true)
+		if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+			return 0
+		fi
+		n=$((n + 1))
+		sleep 1
+	done
+}
+
 restart() {
 	stop
-	sleep 1
+	wait_stopped
 	start
 }
 

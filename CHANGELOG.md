@@ -86,6 +86,18 @@ priority and the failover were not tested on a v2.4 board.
   on a board.
 - The rsyslog configuration check can read its temporary file on the Ubuntu
   runners. AppArmor otherwise refuses that path.
+- **A collector now sees login and bmcd lines.** The drop-in includes sat
+  after the `stop` rules for `auth`, `authpriv` and `local0`, so those lines
+  never reached `/etc/rsyslog.d`. The includes now run first.
+- **A hand-set `-R` without `-L` no longer keeps the closing quote.** The
+  import used to write `port="514""`.
+- **A new card writes `log` and `overlay` in one `sfdisk` call**, then looks
+  the partitions up by `PARTLABEL`. A leftover `log` without a filesystem is
+  formatted; a second `log` is not appended.
+- **`S01rsyslogd restart` waits until the old process is gone** before it
+  starts the new one.
+- **A full collector queue drops rather than stalling local logging.** The
+  hand-set drop-in sets `queue.timeoutEnqueue="0"`.
 
 ### Components
 
