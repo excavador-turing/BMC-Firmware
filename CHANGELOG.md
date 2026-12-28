@@ -13,6 +13,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **You can log in over SSH with an ECDSA 384 key** (`ecdsa-sha2-nistp384`). The SSH
+  server of the BMC now accepts it, next to the key types it accepted before. A
+  certificate of this type is not accepted, and ECDSA 521 keys are still refused. The
+  host keys of the BMC do not change.
+
 ## [v2.71.1] — 2026-12-28
 
 **Updates with DHCP and VLANs.**
