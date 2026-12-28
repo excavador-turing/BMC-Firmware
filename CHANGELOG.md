@@ -23,6 +23,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ([@danste22](https://github.com/danste22),
   [#301](https://github.com/excavador-turing/BMC-Firmware/pull/301)). Thank you.
 
+### Components
+
+- **bmcd 2.59.0**, from 2.58.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.59.0/CHANGELOG.md)).
+- **tpi 3.5.0**, from 3.4.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.5.0/CHANGELOG.md)).
+- **BMC-UI 4.16.0**, from 4.15.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.16.0/CHANGELOG.md)).
+
 ## [v2.70.0] — 2026-12-28
 
 **The on-board switch gets limits, priority and failover, and shows its traffic.**
