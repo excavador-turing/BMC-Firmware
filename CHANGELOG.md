@@ -13,15 +13,47 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+**SSH keys and the password, on one board or on many at once.**
+danste22 ([@danste22](https://github.com/danste22)) made this a part of the plan for
+hardening ([discussion 173](https://github.com/excavador-turing/BMC-Firmware/discussions/173)),
+wrote the new login answers, and brought Linux and Buildroot up to date.
+KellenRenshaw ([@KellenRenshaw](https://github.com/KellenRenshaw)) and logic
+([@logic](https://github.com/logic)) gave the ideas for the two new notes in the web
+page. Thank you all.
+
+### Added
+
+- **`tpi password`** changes the password of the board. It asks for the new password,
+  or reads it from a file or a pipe, never from an argument. The README of `tpi` shows
+  how to do it on several boards in a loop.
+- **The fleet page changes SSH keys and the password on all your boards at once**
+  ([discussion 29](https://github.com/excavador-turing/BMC-Firmware/discussions/29)).
+  Every board gives its own result, and a warning names the boards that would lose
+  their last key. The fleet page is not in this firmware: it is a container of its own,
+  [`turing-fleet`](https://github.com/excavador-turing/BMC-UI/releases/tag/v4.16.0).
+- Two notes in the web page: which key an automatic certificate is asked for, and why
+  the RX drops of GE0 and GE1 can go up slowly on a healthy board.
+
 ### Changed
 
+- **A wrong password now gets the answer 401, no longer 403.** A script that looks for
+  403 after a failed login must now accept 401, and 400 for a request that the board
+  cannot read. `tpi` 3.4.0 and older prints "Unexpected status code 401" when the
+  password is wrong; `tpi` 3.5.0 prints the reason. By danste22
+  ([bmcd #146](https://github.com/excavador-turing/bmcd/pull/146),
+  [tpi #58](https://github.com/excavador-turing/tpi/pull/58),
+  [BMC-UI #101](https://github.com/excavador-turing/BMC-UI/pull/101)).
 - **Linux 6.18.71**, from 6.18.67: the newest point release of the 6.18 longterm
-  series. By danste22 ([@danste22](https://github.com/danste22),
-  [#300](https://github.com/excavador-turing/BMC-Firmware/pull/300)). Thank you.
-- **Buildroot 2025.02.21**, from 2025.02.20. It updates packages in the image,
-  with security fixes for glibc, OpenSSL, OpenSSH and libcurl. By danste22
-  ([@danste22](https://github.com/danste22),
-  [#301](https://github.com/excavador-turing/BMC-Firmware/pull/301)). Thank you.
+  series. By danste22 ([#300](https://github.com/excavador-turing/BMC-Firmware/pull/300)).
+- **Buildroot 2025.02.21**, from 2025.02.20. It updates packages in the image, with
+  security fixes for glibc, OpenSSL, OpenSSH and libcurl. By danste22
+  ([#301](https://github.com/excavador-turing/BMC-Firmware/pull/301)).
+
+### Components
+
+- **bmcd 2.59.0**, from 2.58.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.59.0/CHANGELOG.md)).
+- **tpi 3.5.0**, from 3.4.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.5.0/CHANGELOG.md)).
+- **BMC-UI 4.16.0**, from 4.15.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.16.0/CHANGELOG.md)).
 
 ## [v2.70.0] — 2026-12-28
 
