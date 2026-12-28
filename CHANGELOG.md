@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.70.0] — 2026-12-28
+
 **The on-board switch gets limits, priority and failover, and shows its traffic.**
 BolverBlitz ([@BolverBlitz](https://github.com/BolverBlitz)) built all of it: the
 driver ([#270](https://github.com/excavador-turing/BMC-Firmware/pull/270)), the daemon
