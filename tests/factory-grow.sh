@@ -10,8 +10,10 @@
 set -u
 
 SCRIPT=${SCRIPT:-tp2bmc/board/tp2bmc/overlay/sbin/mount_overlay}
-# A sparse file, so a large card costs little. CARD=119G is a 128 GB card.
-CARD=${CARD:-2G}
+# A sparse file, so a large card costs little. 119G is a 128 GB card.
+# A 32 MiB overlay without reserved group descriptors grows on a 2G card
+# and fails above about 32 GiB, so the default is the large card.
+CARD=${CARD:-119G}
 PASS=0
 FAIL=0
 
@@ -75,7 +77,7 @@ new_card() {
 	truncate -s 16M "$work/log.ext4"
 	truncate -s 32M "$work/overlay.ext4"
 	mke2fs -Fq -t ext4 "$work/log.ext4"
-	mke2fs -Fq -t ext4 -d "$work/content" "$work/overlay.ext4"
+	mke2fs -Fq -t ext4 -b 4096 -E resize=536870912 -d "$work/content" "$work/overlay.ext4"
 	dd if="$work/log.ext4" of="$work/card" bs=1M seek=22 conv=notrunc 2>/dev/null
 	dd if="$work/overlay.ext4" of="$work/card" bs=1M seek=38 conv=notrunc 2>/dev/null
 	CUT=999

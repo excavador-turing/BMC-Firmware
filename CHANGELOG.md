@@ -48,6 +48,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   product card formatted with `mke2fs -t ext4`.
 - **A failed grow is written to the log**, with the step that failed. The
   board still starts with the overlay it has.
+- **A factory overlay can grow past 32 GiB.** A 32 MiB ext4 reserved too few
+  group-descriptor blocks, so `resize2fs` stopped on a 128 GB card and left
+  the filesystem damaged. The factory overlay is created with room to grow
+  to 2 TiB.
 
 ### Components
 

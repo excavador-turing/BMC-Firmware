@@ -154,6 +154,13 @@ else
 	bad "the factory genimage patch keeps both image sizes"
 fi
 
+overlay_block=$(awk '/image factory_overlay.ext4/,/^}/' "$patched")
+if printf '%s\n' "$overlay_block" | grep -q 'extraargs = "-E resize=536870912"'; then
+	ok "the factory overlay reserves room to grow to 2 TiB"
+else
+	bad "the factory overlay reserves room to grow to 2 TiB"
+fi
+
 # Product-card mke2fs -t ext4 keeps the default journal. A reduced
 # feature list on factory log would drop it.
 log_block=$(awk '/image factory_log.ext4/,/^}/' "$patched")
