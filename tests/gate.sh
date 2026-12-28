@@ -59,6 +59,10 @@ PROC_CMDLINE="$WORK/cmdline"
 GATEWAY_TIMEOUT=2
 # shellcheck disable=SC2034
 GATEWAY_INTERVAL=1
+# The wait for a default route, five seconds instead of five minutes.
+# shellcheck disable=SC2034
+ROUTE_TIMEOUT=5
+IP_BIN="$WORK/ip"
 
 # The marker the gate reads to tell "an interrupted fork staging" from "another
 # firmware's installer", and the sysfs directory that says which volume is which.
@@ -223,6 +227,8 @@ rtc_without_driver() { mkdir -p "$SYS_I2C/2-0051"; rm -f "$SYS_I2C/2-0051/driver
 #   "down"    never answers
 #   "late"    stays silent for the first two calls, then answers (a link that
 #             comes up while the gate is retrying)
+#   "routed"  answers only once stub_ip_late has given its default route (a
+#             lease that comes after GATEWAY_TIMEOUT would be over)
 # Anything else exits 2, so a changed argument list fails the test.
 #
 stub_ping() {
@@ -235,6 +241,7 @@ case "$1" in
 	up) exit 0 ;;
 	down) exit 1 ;;
 	late) [ "\$(wc -l <"$WORK/ping.calls")" -gt 2 ] && exit 0; exit 1 ;;
+	routed) [ -f "$WORK/ip.routed" ] && exit 0; exit 1 ;;
 esac
 STUB
 	chmod +x "$PING_BIN"
@@ -242,6 +249,21 @@ STUB
 
 gateway_note_says() { printf '%s\n' "$1" >"$GATEWAY_NOTE"; }
 no_gateway_note()   { rm -f "$GATEWAY_NOTE"; }
+
+# A fake `ip` that has no default route for the first four calls: a DHCP lease
+# that takes longer than GATEWAY_TIMEOUT.
+stub_ip_late() {
+	rm -f "$WORK/ip.calls" "$WORK/ip.routed"
+	cat >"$WORK/ip" <<STUB
+#!/bin/sh
+[ "\$*" = "-4 route show default" ] || exit 2
+echo x >>"$WORK/ip.calls"
+[ "\$(wc -l <"$WORK/ip.calls")" -gt 4 ] || exit 0
+: >"$WORK/ip.routed"
+echo 'default via 10.0.0.1 dev br0 metric 10'
+STUB
+	chmod +x "$WORK/ip"
+}
 
 # A fake `ip` that prints a routing table, and insists on being asked for the
 # IPv4 default route.
@@ -372,6 +394,8 @@ check 'no RTC declared (a board without one)' 0 'RTC check skipped' rtc_bound
 # The stager records a gateway that answered; the gate then requires it to
 # answer again on the tentative boot, retrying while the link comes up.
 stub_ping up
+stub_ip 'default via 10.0.0.1 dev br0 metric 10
+'
 gateway_note_says 'GATEWAY=10.0.0.1
 GATEWAY_PING=ok'
 check 'recorded gateway still answers' 0 'gateway 10.0.0.1 answers' gateway_reachable
@@ -381,6 +405,22 @@ check 'gateway answers after a few retries' 0 'gateway 10.0.0.1 answers' gateway
 
 stub_ping down
 check 'gateway answered before and no longer does' 1 'FAILED: gateway 10.0.0.1 answered before the update' gateway_reachable
+
+# A slow DHCP lease. The wait for the route is not the wait for the gateway: a
+# lease that takes longer than GATEWAY_TIMEOUT must not cost the board its
+# update, and a lease that never comes must not make the image permanent.
+stub_ip_late
+stub_ping routed
+check 'the lease comes after GATEWAY_TIMEOUT: accepted' 0 'gateway 10.0.0.1 answers' gateway_reachable
+stub_ip_late
+stub_ping routed
+check 'and the log says how long the route took' 0 'default route present after 4s' gateway_reachable
+stub_ip ''
+stub_ping down
+check 'no lease at all: rejected' 1 'FAILED: gateway 10.0.0.1 answered before the update' gateway_reachable
+check 'and the log says that the route was missing' 1 'still no default route after 5s' gateway_reachable
+stub_ip 'default via 10.0.0.1 dev br0 metric 10
+'
 
 # Nothing recorded, or nothing that answered: never block such a board, even
 # though ping would fail here.
