@@ -123,8 +123,8 @@ UBIDEV=/dev/ubi0
 ROOTFS_PRIMARY=rootfs
 ROOTFS_SECONDARY=rootfs_prev
 
-# Where to record what happened. /var/log is a symlink into a tmpfs on this
-# board, so a note written there would be gone by the time anyone could read
+# Where to record what happened. /var/log is a tmpfs on
+# NAND, so a note written there would be gone by the time anyone could read
 # it. /mnt/overlay is the UBI volume that BOTH the old and the new image mount,
 # so a note written here survives the rollback reboot -- which is the only time
 # anyone will want to read it.

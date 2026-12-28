@@ -45,14 +45,13 @@ cat > "$bin/blkid" <<'STUB'
 want=
 for arg in "$@"; do
 	case "$arg" in
-		PARTLABEL=log) want=log ;;
+		"${STUB_LOG_PART:-none}") want=log ;;
 		PARTUUID=*) want=uuid ;;
 	esac
 done
 case "$want" in
 	log)
-		[ "${STUB_LOG_PART:-}" ] || exit 1
-		printf '%s\n' "$STUB_LOG_PART"
+		echo log
 		;;
 	uuid)
 		[ "${STUB_ROOT_PART:-}" ] || exit 1
@@ -116,6 +115,18 @@ if run && grep -q '/dev/mmcblk0p3' "$trace" && ! grep -q 'tmpfs' "$trace"; then
 else
 	bad "a log partition on the root disk is mounted: $(cat "$trace")"
 fi
+
+reset
+mkdir "$work/varlog"
+STUB_LOG_PART=/dev/mmcblk1p3
+ROOT_DEV=/dev/mmcblk0
+export STUB_LOG_PART ROOT_DEV
+if run && grep -q 'tmpfs' "$trace" && ! grep -q '/dev/mmcblk1' "$trace"; then
+	ok "a log partition on another disk is not mounted"
+else
+	bad "a log partition on another disk is not mounted: $(cat "$trace")"
+fi
+
 reset
 mkdir "$work/varlog"
 STUB_LOG_PART=/dev/mmcblk0p3

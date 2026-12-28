@@ -481,6 +481,7 @@ jobs:
             tests/import-syslog.sh \
             tests/rsyslog-start.sh \
             tests/mount-overlay.sh \
+            tests/card-layout.sh \
             tp2bmc/package/bmcd/generate_self_signedx509.sh \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00sysrq \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S00debugfs \
@@ -615,5 +616,15 @@ jobs:
             sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.rsyslogd || true
           fi
 
-      - name: parse the board configuration
+      - name: parse the board configuration, and forward to a collector
         run: sh tests/rsyslog-conf.sh
+
+  card-layout:
+    name: card layout on a loop device
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The real sfdisk, mke2fs and blkid, with a power cut after each step.
+      - name: first boot of a new card
+        run: sudo sh tests/card-layout.sh

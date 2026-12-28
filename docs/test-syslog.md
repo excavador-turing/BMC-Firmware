@@ -262,7 +262,7 @@ ls /etc/init.d/S01syslogd /etc/init.d/S02klogd /usr/sbin/bootlogd
 pidof rsyslogd; pidof syslogd; pidof klogd
 ls -ld /var/log; ls -l /var/log
 grep boot.mark /var/log/syslog
-ls -ld /run/rsyslog /run/rsyslog.d
+ls -ld /run/rsyslog
 rsyslogd -N1
 ```
 
@@ -275,7 +275,7 @@ rsyslogd -N1
 - `/etc/rsyslog.conf` is the configuration. It is not under `/var/log`.
 - The files are `syslog`, `auth.log`, `kern.log` and `bmcd.log`. `messages` is a symlink to `syslog`.
 - `/var/log/syslog` holds a `boot mark boot_id=` line from this boot.
-- `/run/rsyslog` and `/run/rsyslog.d` exist.
+- `/run/rsyslog` exists.
 - `rsyslogd -N1` exits 0 and does not print `$WorkDirectory: /run/rsyslog can not be accessed`.
 
 If `/run/rsyslog` is missing, stop. Steps 8, 10 and 11 cannot pass on that image: `GET /api/bmc/syslog` answers 400, and Maintenance hides the Collector card. Record `ls -ld /run/rsyslog` and the `rsyslogd -N1` output.
@@ -662,7 +662,7 @@ After the board is back, check the collector files and the work directory, then 
 
 ```sh
 ls -l /etc/rsyslog.d/
-ls -ld /run/rsyslog /run/rsyslog.d
+ls -ld /run/rsyslog
 pidof rsyslogd
 ```
 

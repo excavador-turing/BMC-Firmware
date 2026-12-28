@@ -3,10 +3,9 @@
 DAEMON="rsyslogd"
 PIDFILE=${PIDFILE:-/var/run/$DAEMON.pid}
 IMPORT=${IMPORT:-/usr/sbin/import-syslog-collector}
-# /run is a tmpfs. rsyslog.conf names these directories, and rsyslogd -N1
-# refuses a missing work directory. Create them on every start.
+# /run is a tmpfs. rsyslog.conf names this directory, and rsyslogd -N1
+# refuses a missing work directory. Create it on every start.
 WORK=${WORK:-/run/rsyslog}
-RUN_D=${RUN_D:-/run/rsyslog.d}
 
 RSYSLOGD_ARGS=""
 
@@ -15,7 +14,7 @@ RSYSLOGD_ARGS=""
 
 start() {
 	printf 'Starting %s: ' "$DAEMON"
-	if ! mkdir -p "$WORK" "$RUN_D"; then
+	if ! mkdir -p "$WORK"; then
 		echo "FAIL"
 		return 1
 	fi
@@ -57,6 +56,11 @@ wait_stopped() {
 		n=$((n + 1))
 		sleep 1
 	done
+	# Two of them would write the same files and fight for /dev/log.
+	echo "$DAEMON did not stop in 10 seconds; killing it"
+	kill -9 "$pid" 2>/dev/null || true
+	sleep 1
+	rm -f "$PIDFILE"
 }
 
 restart() {

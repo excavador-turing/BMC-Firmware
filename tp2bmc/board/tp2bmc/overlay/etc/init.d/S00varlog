@@ -84,12 +84,17 @@ root_disk() {
 
 log_partition() {
 	disk=$(root_disk) || return 1
-	part=$("$BLKID_BIN" -o device -lt PARTLABEL=log 2>/dev/null) || return 1
-	[ -n "$part" ] || return 1
-	case "$part" in
-		"$disk"p*) printf '%s\n' "$part" ;;
-		*) return 1 ;;
-	esac
+	# Only this disk: another one can hold a partition with the same name.
+	n=1
+	while [ "$n" -le 16 ]; do
+		name=$("$BLKID_BIN" -p -o value -s PART_ENTRY_NAME "${disk}p${n}" 2>/dev/null || true)
+		if [ "$name" = log ]; then
+			printf '%s\n' "${disk}p${n}"
+			return 0
+		fi
+		n=$((n + 1))
+	done
+	return 1
 }
 
 mount_varlog() {

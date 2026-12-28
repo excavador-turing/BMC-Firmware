@@ -24,9 +24,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/etc/default/syslogd` is taken over on the first start. `preinit` and
   `mount_overlay` write their lines to `/dev/kmsg` so they are in the log
   after rsyslog starts.
-- **rsyslog's work directories are created at start.** `/run` is a tmpfs, so
-  `/run/rsyslog` and `/run/rsyslog.d` are gone after every boot.
-  `S01rsyslogd` creates them before the daemon starts. Without them,
+- **rsyslog's work directory is created at start.** `/run` is a tmpfs, so
+  `/run/rsyslog` is gone after every boot.
+  `S01rsyslogd` creates it before the daemon starts. Without it,
   `rsyslogd -N1` refuses the configuration, and the collector cannot be read
   or changed.
 - **A collector bmcd already owns is not imported again.** After bmcd takes
@@ -51,18 +51,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   never reached `/etc/rsyslog.d`. The includes now run first.
 - **A hand-set `-R` without `-L` no longer keeps the closing quote.** The
   import used to write `port="514""`.
-- **A new card writes `log` and `overlay` in one `sfdisk` call**, then looks
-  the partitions up by `PARTLABEL`. A leftover `log` without a filesystem is
-  formatted; a second `log` is not appended.
+- **A power cut on the first boot of a card is repaired by the next boot.**
+  `log` and `overlay` are added in one `sfdisk` call as `log-new` and
+  `overlay-new`, and get their real names only after they are formatted. What
+  still has the first name is formatted again.
+- **An overlay partition is formatted only when it is really empty.** A
+  damaged one, or one that cannot be read, is left alone, and the log says so.
+- **Partitions are looked up on the disk the board started from**, so a second
+  disk with the same names is not touched. A gap in the partition numbers is
+  no problem. A fault of the `log` partition does not keep `overlay` from
+  mounting.
 - **`S01rsyslogd restart` waits until the old process is gone** before it
-  starts the new one.
-- **A new card formats a partition it just added**, even if an old
-  filesystem is still behind the rewritten table. An overlay partition
-  without a filesystem is formatted. New nodes are added by the missing
-  numbers, so a gap such as 1, 2 and 4 still finds `log` and `overlay`.
-  A failed `log` format does not keep `overlay` from mounting.
+  starts the new one, and kills it after 10 seconds.
 - **A full collector queue drops rather than stalling local logging.** The
-  hand-set drop-in sets `queue.timeoutEnqueue="0"`.
+  hand-set drop-in sets `queue.timeoutEnqueue="0"`. A lost collector is tried
+  again after 10 seconds, later at least once a minute.
 
 ## [v2.70.0] — 2026-12-28
 
