@@ -75,4 +75,4 @@ and rely on the same exemption. Worth doing; a separate change.
 +# -- so with no line here the kernel is downloaded and NOT verified, and
 +# nothing says so. Name it and the check runs.
 +# From https://www.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc
-+sha256  5101aecb9198c8153f6915b5f5186333b8e5f01b7f19ae465f39c14dc3a0a54c  linux-6.18.67.tar.xz
++sha256  d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536  linux-6.18.71.tar.xz
