@@ -13,6 +13,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Linux 6.18.71**, from 6.18.67: the newest point release of the 6.18 longterm
+  series. By danste22 ([@danste22](https://github.com/danste22),
+  [#300](https://github.com/excavador-turing/BMC-Firmware/pull/300)). Thank you.
+- **Buildroot 2025.02.21**, from 2025.02.20. It updates packages in the image,
+  with security fixes for glibc, OpenSSL, OpenSSH and libcurl. By danste22
+  ([@danste22](https://github.com/danste22),
+  [#301](https://github.com/excavador-turing/BMC-Firmware/pull/301)). Thank you.
+
 ## [v2.70.0] — 2026-12-28
 
 **The on-board switch gets limits, priority and failover, and shows its traffic.**
