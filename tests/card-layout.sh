@@ -133,8 +133,19 @@ if ! run && [ "$(cat "$work/steps")" = 0 ] && grep -q 'is not formatted' "$work/
 else
 	bad "an overlay with a damaged superblock is not formatted: $(cat "$work/out")"
 fi
-e2fsck -fy -b 8193 -B 1024 "${DISK}p4" > "$work/out" 2>&1
-if restart && [ -e "$work/overlay/kept" ]; then
+# mke2fs picks the block size, so the backup is not always the 1 KiB copy
+# at 8193. is_empty looks for the same three copies.
+repaired=0
+for copy in "8193 1024" "16384 2048" "32768 4096"; do
+	status=0
+	e2fsck -fy -b "${copy% *}" -B "${copy#* }" "${DISK}p4" > "$work/out" 2>&1 ||
+		status=$?
+	if [ "$status" -le 1 ]; then
+		repaired=1
+		break
+	fi
+done
+if [ "$repaired" = 1 ] && restart && [ -e "$work/overlay/kept" ]; then
 	ok "and e2fsck brings its settings back"
 else
 	bad "and e2fsck brings its settings back: $(cat "$work/out")"

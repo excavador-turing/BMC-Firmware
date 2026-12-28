@@ -90,6 +90,9 @@ page. Thank you all.
   still has the first name is formatted again.
 - **An overlay partition is formatted only when it is really empty.** A
   damaged one, or one that cannot be read, is left alone, and the log says so.
+- **The card-layout test repairs a damaged overlay from the backup superblock
+  that matches the block size.** Ubuntu 26.04 `mke2fs` uses 4096-byte blocks,
+  so the 1 KiB copy at 8193 is the wrong place.
 - **Partitions are looked up on the disk the board started from**, so a second
   disk with the same names is not touched. A gap in the partition numbers is
   no problem. A fault of the `log` partition does not keep `overlay` from
