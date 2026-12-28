@@ -372,3 +372,8 @@ sha256  c86b278745365409f28215fc163f6c0acc26c2eba7a876a2b22cafa291c52ea1  bmcd-1
 # https://github.com/excavador-turing/bmcd/releases/tag/v2.58.0
 # Measured in CI's container by scripts/cargo-hash.sh, 2026-12-27.
 sha256  4f305dba10cc467a41f1981b6d50b1bee1dbaccc02ed6d5229755e9495a1ae9c  bmcd-69ab3d8f0fbcaf0cf5f418c76cc0726dc5e0fca2-cargo2.tar.gz
+#
+# bmcd 2.59.0, 1f265e7f, from 2.58.0. Moved by scripts/pins.py; what changed:
+# https://github.com/excavador-turing/bmcd/releases/tag/v2.59.0
+# Measured in CI's container by scripts/cargo-hash.sh, 2026-12-28.
+sha256  2a6577363a5aa9733fe62f57d8d143e073b4419189df4a712e741c947fa74664  bmcd-1f265e7fde6cb1f0d1e757d29d548012e039ba35-cargo2.tar.gz
