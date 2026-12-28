@@ -13,6 +13,57 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The system log is written by rsyslog.** BusyBox `syslogd` and `klogd` are
+  gone; `logger` stays. Lines land in `/var/log/syslog`, `auth.log`,
+  `kern.log` and `bmcd.log`; `messages` is a symlink to `syslog`. `/var/log`
+  is a real directory. On NAND it is a tmpfs. On a new product card it is a
+  16 MiB `log` partition. Each file rotates at 128 KiB and keeps two copies, so the
+  RAM logs stay under 2 MiB. A collector set by hand in
+  `/etc/default/syslogd` is taken over on the first start. `preinit` and
+  `mount_overlay` write their lines to `/dev/kmsg` so they are in the log
+  after rsyslog starts.
+- **rsyslog's work directories are created at start.** `/run` is a tmpfs, so
+  `/run/rsyslog` and `/run/rsyslog.d` are gone after every boot.
+  `S01rsyslogd` creates them before the daemon starts. Without them,
+  `rsyslogd -N1` refuses the configuration, and the collector cannot be read
+  or changed.
+- **A collector bmcd already owns is not imported again.** After bmcd takes
+  over a hand-set `-R`, the next boot used to write `50-hand-set.conf` again
+  from `/etc/default/syslogd`. Both that file and `50-collector.conf` then
+  forwarded, and every line arrived twice.
+- **Log rotation names the file to rotate.** rsyslog 8.2412 calls
+  `rotation.sizeLimitCommand` without the file name. `rotate-log` then
+  exited, and a log file that reached 128 KiB stopped growing and was not
+  rotated.
+- **A card boot mounts the log partition.** After the overlay pivot, `/` is
+  the overlay and `/mnt/rom` can be `/dev/root`. `S00varlog` looked only at
+  `/` for `/dev/mmcblk*`, so `/var/log` stayed on the 8 MiB tmpfs even when
+  the card had a `log` partition.
+
+### Fixed
+
+- The rsyslog configuration check can read its temporary file on the Ubuntu
+  runners. AppArmor otherwise refuses that path.
+- **A collector now sees login and bmcd lines.** The drop-in includes sat
+  after the `stop` rules for `auth`, `authpriv` and `local0`, so those lines
+  never reached `/etc/rsyslog.d`. The includes now run first.
+- **A hand-set `-R` without `-L` no longer keeps the closing quote.** The
+  import used to write `port="514""`.
+- **A new card writes `log` and `overlay` in one `sfdisk` call**, then looks
+  the partitions up by `PARTLABEL`. A leftover `log` without a filesystem is
+  formatted; a second `log` is not appended.
+- **`S01rsyslogd restart` waits until the old process is gone** before it
+  starts the new one.
+- **A new card formats a partition it just added**, even if an old
+  filesystem is still behind the rewritten table. An overlay partition
+  without a filesystem is formatted. New nodes are added by the missing
+  numbers, so a gap such as 1, 2 and 4 still finds `log` and `overlay`.
+  A failed `log` format does not keep `overlay` from mounting.
+- **A full collector queue drops rather than stalling local logging.** The
+  hand-set drop-in sets `queue.timeoutEnqueue="0"`.
+
 ## [v2.70.0] — 2026-12-28
 
 **The on-board switch gets limits, priority and failover, and shows its traffic.**
@@ -51,60 +102,12 @@ priority and the failover were not tested on a v2.4 board.
 - **Traffic, errors and learned addresses for each port**, on three more tabs of the same
   page. You can also set the speed of a port.
 
-### Changed
-
-- **The system log is written by rsyslog.** BusyBox `syslogd` and `klogd` are
-  gone; `logger` stays. Lines land in `/var/log/syslog`, `auth.log`,
-  `kern.log` and `bmcd.log`; `messages` is a symlink to `syslog`. `/var/log`
-  is a real directory. On NAND it is a tmpfs. On a new product card it is a
-  16 MiB `log` partition. Each file rotates at 128 KiB and keeps two copies, so the
-  RAM logs stay under 2 MiB. A collector set by hand in
-  `/etc/default/syslogd` is taken over on the first start. `preinit` and
-  `mount_overlay` write their lines to `/dev/kmsg` so they are in the log
-  after rsyslog starts.
-- **rsyslog's work directories are created at start.** `/run` is a tmpfs, so
-  `/run/rsyslog` and `/run/rsyslog.d` are gone after every boot.
-  `S01rsyslogd` creates them before the daemon starts. Without them,
-  `rsyslogd -N1` refuses the configuration, and the collector cannot be read
-  or changed.
-- **A collector bmcd already owns is not imported again.** After bmcd takes
-  over a hand-set `-R`, the next boot used to write `50-hand-set.conf` again
-  from `/etc/default/syslogd`. Both that file and `50-collector.conf` then
-  forwarded, and every line arrived twice.
-- **Log rotation names the file to rotate.** rsyslog 8.2412 calls
-  `rotation.sizeLimitCommand` without the file name. `rotate-log` then
-  exited, and a log file that reached 128 KiB stopped growing and was not
-  rotated.
-- **A card boot mounts the log partition.** After the overlay pivot, `/` is
-  the overlay and `/mnt/rom` can be `/dev/root`. `S00varlog` looked only at
-  `/` for `/dev/mmcblk*`, so `/var/log` stayed on the 8 MiB tmpfs even when
-  the card had a `log` partition.
-
 ### Fixed
 
 - The tests on the factory card start again. Their scripts needed `bash`, which the
   image no longer has; they now run in the shell of the image
   ([#285](https://github.com/excavador-turing/BMC-Firmware/issues/285)). Not yet tried
   on a board.
-- The rsyslog configuration check can read its temporary file on the Ubuntu
-  runners. AppArmor otherwise refuses that path.
-- **A collector now sees login and bmcd lines.** The drop-in includes sat
-  after the `stop` rules for `auth`, `authpriv` and `local0`, so those lines
-  never reached `/etc/rsyslog.d`. The includes now run first.
-- **A hand-set `-R` without `-L` no longer keeps the closing quote.** The
-  import used to write `port="514""`.
-- **A new card writes `log` and `overlay` in one `sfdisk` call**, then looks
-  the partitions up by `PARTLABEL`. A leftover `log` without a filesystem is
-  formatted; a second `log` is not appended.
-- **`S01rsyslogd restart` waits until the old process is gone** before it
-  starts the new one.
-- **A new card formats a partition it just added**, even if an old
-  filesystem is still behind the rewritten table. An overlay partition
-  without a filesystem is formatted. New nodes are added by the missing
-  numbers, so a gap such as 1, 2 and 4 still finds `log` and `overlay`.
-  A failed `log` format does not keep `overlay` from mounting.
-- **A full collector queue drops rather than stalling local logging.** The
-  hand-set drop-in sets `queue.timeoutEnqueue="0"`.
 
 ### Components
 
