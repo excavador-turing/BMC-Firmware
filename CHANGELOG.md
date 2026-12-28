@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.71.1] — 2026-12-28
+
 **Updates with DHCP and VLANs.**
 mdella ([@mdella](https://github.com/mdella)) reported this with the logs, the cause and a
 workaround, and Cheshire reported on Discord that updates went back with DHCP. Thank you
