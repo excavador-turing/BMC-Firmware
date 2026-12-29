@@ -15,10 +15,81 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The BMC can send its logs to an OpenTelemetry collector, or to VictoriaLogs
+  directly.** It sends the lines of its daemon and the messages of the kernel over
+  OTLP/HTTP. It is off until you turn it on: with the card "Log export
+  (OpenTelemetry)" on the Maintenance page, with `tpi otlp set`, or over the API. You can
+  give a CA certificate and headers, and send a test line. Records wait only in memory,
+  never on the flash. For the idea
+  [#22](https://github.com/excavador-turing/BMC-Firmware/discussions/22).
 - **You can log in over SSH with an ECDSA 384 key** (`ecdsa-sha2-nistp384`). The SSH
   server of the BMC now accepts it, next to the key types it accepted before. A
   certificate of this type is not accepted, and ECDSA 521 keys are still refused. The
   host keys of the BMC do not change.
+
+### Changed
+
+- **The system log is written by rsyslog.** BusyBox `syslogd` and `klogd` are
+  gone; `logger` stays. Lines land in `/var/log/syslog`, `auth.log`,
+  `kern.log` and `bmcd.log`; `messages` is a symlink to `syslog`. `/var/log`
+  is a real directory. On NAND it is a tmpfs. On a new product card it is a
+  16 MiB `log` partition. Each file rotates at 128 KiB and keeps two copies, so the
+  RAM logs stay under 2 MiB. A collector set by hand in
+  `/etc/default/syslogd` is taken over on the first start. `preinit` and
+  `mount_overlay` write their lines to `/dev/kmsg` so they are in the log
+  after rsyslog starts.
+- **rsyslog's work directory is created at start.** `/run` is a tmpfs, so
+  `/run/rsyslog` is gone after every boot.
+  `S01rsyslogd` creates it before the daemon starts. Without it,
+  `rsyslogd -N1` refuses the configuration, and the collector cannot be read
+  or changed.
+- **A collector bmcd already owns is not imported again.** After bmcd takes
+  over a hand-set `-R`, the next boot used to write `50-hand-set.conf` again
+  from `/etc/default/syslogd`. Both that file and `50-collector.conf` then
+  forwarded, and every line arrived twice.
+- **Log rotation names the file to rotate.** rsyslog 8.2412 calls
+  `rotation.sizeLimitCommand` without the file name. `rotate-log` then
+  exited, and a log file that reached 128 KiB stopped growing and was not
+  rotated.
+- **A card boot mounts the log partition.** After the overlay pivot, `/` is
+  the overlay and `/mnt/rom` can be `/dev/root`. `S00varlog` looked only at
+  `/` for `/dev/mmcblk*`, so `/var/log` stayed on the 8 MiB tmpfs even when
+  the card had a `log` partition.
+
+### Fixed
+
+- The rsyslog configuration check can read its temporary file on the Ubuntu
+  runners. AppArmor otherwise refuses that path.
+- **A collector now sees login and bmcd lines.** The drop-in includes sat
+  after the `stop` rules for `auth`, `authpriv` and `local0`, so those lines
+  never reached `/etc/rsyslog.d`. The includes now run first.
+- **A hand-set `-R` without `-L` no longer keeps the closing quote.** The
+  import used to write `port="514""`.
+- **A power cut on the first boot of a card is repaired by the next boot.**
+  `log` and `overlay` are added in one `sfdisk` call as `log-new` and
+  `overlay-new`, and get their real names only after they are formatted. What
+  still has the first name is formatted again.
+- **An overlay partition is formatted only when it is really empty.** A
+  damaged one, or one that cannot be read, is left alone, and the log says so.
+- **The card-layout test repairs a damaged overlay from the backup superblock
+  that matches the block size.** Ubuntu 26.04 `mke2fs` uses 4096-byte blocks,
+  so the 1 KiB copy at 8193 is the wrong place.
+- **Partitions are looked up on the disk the board started from**, so a second
+  disk with the same names is not touched. A gap in the partition numbers is
+  no problem. A fault of the `log` partition does not keep `overlay` from
+  mounting.
+- **`S01rsyslogd restart` waits until the old process is gone** before it
+  starts the new one, and kills it after 10 seconds. Two restarts at the same
+  time run one after the other, so two daemons never write the same files.
+- **A full collector queue drops rather than stalling local logging.** The
+  hand-set drop-in sets `queue.timeoutEnqueue="0"`. A lost collector is tried
+  again after 10 seconds, later at least once a minute.
+
+### Components
+
+- **bmcd 2.60.0**, from 2.59.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.60.0/CHANGELOG.md)).
+- **tpi 3.6.0**, from 3.5.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.6.0/CHANGELOG.md)).
+- **BMC-UI 4.17.0**, from 4.16.1 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.17.0/CHANGELOG.md)).
 
 ## [v2.71.1] — 2026-12-28
 
@@ -96,61 +167,6 @@ server. **We did not test this version on a v2.4 board.**
 - **Buildroot 2025.02.21**, from 2025.02.20. It updates packages in the image, with
   security fixes for glibc, OpenSSL, OpenSSH and libcurl. By danste22
   ([#301](https://github.com/excavador-turing/BMC-Firmware/pull/301)).
-- **The system log is written by rsyslog.** BusyBox `syslogd` and `klogd` are
-  gone; `logger` stays. Lines land in `/var/log/syslog`, `auth.log`,
-  `kern.log` and `bmcd.log`; `messages` is a symlink to `syslog`. `/var/log`
-  is a real directory. On NAND it is a tmpfs. On a new product card it is a
-  16 MiB `log` partition. Each file rotates at 128 KiB and keeps two copies, so the
-  RAM logs stay under 2 MiB. A collector set by hand in
-  `/etc/default/syslogd` is taken over on the first start. `preinit` and
-  `mount_overlay` write their lines to `/dev/kmsg` so they are in the log
-  after rsyslog starts.
-- **rsyslog's work directory is created at start.** `/run` is a tmpfs, so
-  `/run/rsyslog` is gone after every boot.
-  `S01rsyslogd` creates it before the daemon starts. Without it,
-  `rsyslogd -N1` refuses the configuration, and the collector cannot be read
-  or changed.
-- **A collector bmcd already owns is not imported again.** After bmcd takes
-  over a hand-set `-R`, the next boot used to write `50-hand-set.conf` again
-  from `/etc/default/syslogd`. Both that file and `50-collector.conf` then
-  forwarded, and every line arrived twice.
-- **Log rotation names the file to rotate.** rsyslog 8.2412 calls
-  `rotation.sizeLimitCommand` without the file name. `rotate-log` then
-  exited, and a log file that reached 128 KiB stopped growing and was not
-  rotated.
-- **A card boot mounts the log partition.** After the overlay pivot, `/` is
-  the overlay and `/mnt/rom` can be `/dev/root`. `S00varlog` looked only at
-  `/` for `/dev/mmcblk*`, so `/var/log` stayed on the 8 MiB tmpfs even when
-  the card had a `log` partition.
-
-### Fixed
-
-- The rsyslog configuration check can read its temporary file on the Ubuntu
-  runners. AppArmor otherwise refuses that path.
-- **A collector now sees login and bmcd lines.** The drop-in includes sat
-  after the `stop` rules for `auth`, `authpriv` and `local0`, so those lines
-  never reached `/etc/rsyslog.d`. The includes now run first.
-- **A hand-set `-R` without `-L` no longer keeps the closing quote.** The
-  import used to write `port="514""`.
-- **A power cut on the first boot of a card is repaired by the next boot.**
-  `log` and `overlay` are added in one `sfdisk` call as `log-new` and
-  `overlay-new`, and get their real names only after they are formatted. What
-  still has the first name is formatted again.
-- **An overlay partition is formatted only when it is really empty.** A
-  damaged one, or one that cannot be read, is left alone, and the log says so.
-- **The card-layout test repairs a damaged overlay from the backup superblock
-  that matches the block size.** Ubuntu 26.04 `mke2fs` uses 4096-byte blocks,
-  so the 1 KiB copy at 8193 is the wrong place.
-- **Partitions are looked up on the disk the board started from**, so a second
-  disk with the same names is not touched. A gap in the partition numbers is
-  no problem. A fault of the `log` partition does not keep `overlay` from
-  mounting.
-- **`S01rsyslogd restart` waits until the old process is gone** before it
-  starts the new one, and kills it after 10 seconds. Two restarts at the same
-  time run one after the other, so two daemons never write the same files.
-- **A full collector queue drops rather than stalling local logging.** The
-  hand-set drop-in sets `queue.timeoutEnqueue="0"`. A lost collector is tried
-  again after 10 seconds, later at least once a minute.
 
 ### Fixed
 
