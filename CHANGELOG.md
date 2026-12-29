@@ -15,10 +15,53 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The BMC can send its logs to an OpenTelemetry collector, or to VictoriaLogs
+  directly.** It sends the lines of its daemon and the messages of the kernel over
+  OTLP/HTTP. It is off until you turn it on: with the card "Log export
+  (OpenTelemetry)" on the Maintenance page, with `tpi otlp set`, or over the API. You can
+  give a CA certificate and headers, and send a test line. Records wait only in memory,
+  never on the flash. For the idea
+  [#22](https://github.com/excavador-turing/BMC-Firmware/discussions/22).
 - **You can log in over SSH with an ECDSA 384 key** (`ecdsa-sha2-nistp384`). The SSH
   server of the BMC now accepts it, next to the key types it accepted before. A
   certificate of this type is not accepted, and ECDSA 521 keys are still refused. The
   host keys of the BMC do not change.
+
+### Changed
+
+- **A factory card keeps the system log on a 16 MiB partition.** The image
+  bakes `log` at 16 MiB and `overlay` at 32 MiB. First boot grows `overlay`
+  to the end of the card, once. A second boot changes nothing.
+
+### Fixed
+
+- `mount_overlay` passes the shell checker.
+- **The image has `resize2fs`.** It was missing, so only the partition of a
+  factory overlay grew, and the filesystem stayed at 32 MiB. The build now
+  fails without it.
+- **A factory overlay grows by filesystem size, not only partition size.**
+  If power fails after `sfdisk` and before `resize2fs`, the next boot
+  finishes the work. `e2fsck` checks the filesystem first. A card whose
+  filesystem already fills its partition, up to 8 MiB, is left alone, and
+  so is a partition that is not on the root disk.
+- **The factory `log` image keeps the default ext4 journal**, matching a
+  product card formatted with `mke2fs -t ext4`.
+- **A failed grow is written to the log**, with the step that failed. The
+  board still starts with the overlay it has.
+- **A factory overlay can grow past 32 GiB.** A 32 MiB ext4 reserved too few
+  group-descriptor blocks, so `resize2fs` stopped on a 128 GB card and left
+  the filesystem damaged. The factory overlay is created with room to grow
+  to 2 TiB.
+- **`mount_overlay` finds `overlay` on the disk the board started from.**
+  `blkid` without a disk walks every device. The grow path already refused a
+  partition that was not on that disk. The factory-card test keeps a second
+  overlay on another loop, and waits until udev has finished with the disk.
+
+### Components
+
+- **bmcd 2.60.0**, from 2.59.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.60.0/CHANGELOG.md)).
+- **tpi 3.6.0**, from 3.5.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.6.0/CHANGELOG.md)).
+- **BMC-UI 4.17.0**, from 4.16.1 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.17.0/CHANGELOG.md)).
 
 ## [v2.71.1] — 2026-12-28
 
@@ -96,33 +139,6 @@ server. **We did not test this version on a v2.4 board.**
 - **Buildroot 2025.02.21**, from 2025.02.20. It updates packages in the image, with
   security fixes for glibc, OpenSSL, OpenSSH and libcurl. By danste22
   ([#301](https://github.com/excavador-turing/BMC-Firmware/pull/301)).
-- **A factory card keeps the system log on a 16 MiB partition.** The image
-  bakes `log` at 16 MiB and `overlay` at 32 MiB. First boot grows `overlay`
-  to the end of the card, once. A second boot changes nothing.
-
-### Fixed
-
-- `mount_overlay` passes the shell checker.
-- **The image has `resize2fs`.** It was missing, so only the partition of a
-  factory overlay grew, and the filesystem stayed at 32 MiB. The build now
-  fails without it.
-- **A factory overlay grows by filesystem size, not only partition size.**
-  If power fails after `sfdisk` and before `resize2fs`, the next boot
-  finishes the work. `e2fsck` checks the filesystem first. A card whose
-  filesystem already fills its partition, up to 8 MiB, is left alone, and
-  so is a partition that is not on the root disk.
-- **The factory `log` image keeps the default ext4 journal**, matching a
-  product card formatted with `mke2fs -t ext4`.
-- **A failed grow is written to the log**, with the step that failed. The
-  board still starts with the overlay it has.
-- **A factory overlay can grow past 32 GiB.** A 32 MiB ext4 reserved too few
-  group-descriptor blocks, so `resize2fs` stopped on a 128 GB card and left
-  the filesystem damaged. The factory overlay is created with room to grow
-  to 2 TiB.
-- **`mount_overlay` finds `overlay` on the disk the board started from.**
-  `blkid` without a disk walks every device. The grow path already refused a
-  partition that was not on that disk. The factory-card test keeps a second
-  overlay on another loop, and waits until udev has finished with the disk.
 
 ### Fixed
 

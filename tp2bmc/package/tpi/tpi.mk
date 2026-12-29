@@ -1,7 +1,7 @@
 ###########################################################
 # turing pi CLI
 ###########################################################
-TPI_VERSION:= 3dd60f360e63d4f3962a23a2286d46e901c5cc31
+TPI_VERSION:= d1b8574e5f2b434db9151b3b864f8b7fe9420d78
 TPI_SITE = $(call github,excavador-turing,tpi,$(TPI_VERSION))
 TPI_LICENSE = Apache-2.0
 TPI_LICENSE_FILES = LICENSE
