@@ -60,6 +60,7 @@ jobs:
           dash tests/watchdog.sh
           dash tests/factory-shell.sh
           dash tests/factory-log.sh
+          dash tests/interfaces-rewrite.sh
 
       - name: contract tests (busybox ash, as on the board)
         run: |
@@ -77,6 +78,7 @@ jobs:
           busybox ash tests/watchdog.sh
           busybox ash tests/factory-shell.sh
           busybox ash tests/factory-log.sh
+          busybox ash tests/interfaces-rewrite.sh
 
       # The gate is only as good as its ability to say no. If a mutation that
       # removes a rejection still passes the suite, the suite is decorative.
@@ -117,6 +119,8 @@ jobs:
                  'a gateway that stopped answering is accepted'
           mutate 's|if \[ -z "$gw" \] \|\| \[ "$answered" != "ok" \]; then|if true; then|' \
                  'the gateway is never required to answer'
+          mutate 's|while ! has_default_route; do|while false; do|' \
+                 'a slow DHCP lease uses up the time of the gateway check'
           mutate 's|if ! gateway_reachable; then|if false; then|' \
                  'the gate never asks about the gateway'
           mutate 's|\tif \[ ! -f "$STAGED_NOTE" \]; then|\tif false; then|' \
@@ -381,6 +385,31 @@ jobs:
           done
           cp /tmp/wdt.orig "$wdt"
 
+          # The network file before the network. Each mutation starts bmcd as
+          # something else than a one-shot, lets it hold up the boot, or lets
+          # the network start before it is done.
+          ifs=tp2bmc/board/tp2bmc/overlay/etc/init.d/S39interfaces
+          cp "$ifs" /tmp/ifs.orig
+          trap 'cp /tmp/gate.orig "$gate"; cp /tmp/updater.orig "$updater"; cp /tmp/stager.orig "$stager"; cp /tmp/osupdate.orig "$osupdate"; cp /tmp/kexec.orig "$kexec"; cp /tmp/osunstage.orig "$osunstage"; cp /tmp/rtc.orig "$rtc"; cp /tmp/wdt.orig "$wdt"; cp /tmp/ifs.orig "$ifs"' EXIT
+          for m in 's| --rewrite-interfaces < /dev/null &| --config /etc/bmcd/config.yaml < /dev/null \&|' \
+                   's|if \[ "$waited" -ge "$REWRITE_LIMIT" \]; then|if false; then|' \
+                   's|kill -9 "$pid"|kill "$pid"|' \
+                   's|while kill -0 "$pid" 2> /dev/null; do|while false; do|;s@^\twait "$pid" .*$@\t:@' \
+                   's|^start \| "")$|stop \| "")|'; do
+            cp /tmp/ifs.orig "$ifs"
+            sed -i "$m" "$ifs"
+            if cmp -s /tmp/ifs.orig "$ifs"; then
+              echo "MUTATION DID NOT APPLY: $m"
+              fails=$((fails + 1))
+            elif dash tests/interfaces-rewrite.sh >/dev/null 2>&1; then
+              echo "NOT CAUGHT: S39interfaces mutation $m"
+              fails=$((fails + 1))
+            else
+              echo "caught: S39interfaces mutation $m"
+            fi
+          done
+          cp /tmp/ifs.orig "$ifs"
+
           [ "$fails" -eq 0 ]
 
       # The build gate (scripts/build-gate.sh, which build.yml's `gate` job
@@ -465,6 +494,8 @@ jobs:
             tests/rtc-boot.sh \
             tests/watchdog.sh \
             tests/factory-shell.sh \
+            tests/interfaces-rewrite.sh \
+            tp2bmc/board/tp2bmc/overlay/etc/init.d/S39interfaces \
             tp2bmc/board/tp2bmc/factory_overlay/upper/factory/*.sh \
             tp2bmc/board/tp2bmc/factory_overlay/upper/root/.profile \
             tests/factory-log.sh \
