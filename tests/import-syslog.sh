@@ -38,10 +38,32 @@ fi
 printf 'SYSLOGD_ARGS="-R logs.example:1514 -L"\n' > "$DEFAULT"
 if "$SCRIPT" && grep -q 'target="logs.example"' "$DROPIN" &&
 	grep -q 'port="1514"' "$DROPIN" && grep -q 'protocol="udp"' "$DROPIN" &&
-	grep -q 'queue.timeoutEnqueue="0"' "$DROPIN"; then
+	grep -q 'queue.timeoutEnqueue="0"' "$DROPIN" &&
+	grep -q 'queue.size="10000"' "$DROPIN" &&
+	grep -q 'template="RSYSLOG_SyslogProtocol23Format"' "$DROPIN"; then
 	ok "a hand-set -R becomes a UDP collector"
 else
 	bad "a hand-set -R becomes a UDP collector: $(cat "$DROPIN" 2>/dev/null)"
+fi
+
+# IPv6 in brackets, with and without a port. The drop-in writes the address
+# without brackets, as bmcd does.
+rm -f "$DROPIN"
+printf 'SYSLOGD_ARGS="-R [2001:db8::1]:5514"\n' > "$DEFAULT"
+if "$SCRIPT" && grep -q 'target="2001:db8::1"' "$DROPIN" &&
+	grep -q 'port="5514"' "$DROPIN"; then
+	ok "a hand-set IPv6 -R with a port is imported"
+else
+	bad "a hand-set IPv6 -R with a port is imported: $(cat "$DROPIN" 2>/dev/null)"
+fi
+
+rm -f "$DROPIN"
+printf 'SYSLOGD_ARGS="-R [2001:db8::1]"\n' > "$DEFAULT"
+if "$SCRIPT" && grep -q 'target="2001:db8::1"' "$DROPIN" &&
+	grep -q 'port="514"' "$DROPIN"; then
+	ok "a hand-set IPv6 -R without a port uses 514"
+else
+	bad "a hand-set IPv6 -R without a port uses 514: $(cat "$DROPIN" 2>/dev/null)"
 fi
 
 # Quoted -R without -L: the closing quote must not stay on the port.

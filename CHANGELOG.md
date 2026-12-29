@@ -74,6 +74,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The card-layout test repairs a damaged overlay from the backup superblock
   that matches the block size.** Ubuntu 26.04 `mke2fs` uses 4096-byte blocks,
   so the 1 KiB copy at 8193 is the wrong place.
+- **The card-layout test waits until udev has finished with the disk.** The
+  runner can take `/dev/loopNp4` away for a moment while it probes the card.
 - **Partitions are looked up on the disk the board started from**, so a second
   disk with the same names is not touched. A gap in the partition numbers is
   no problem. A fault of the `log` partition does not keep `overlay` from
@@ -84,6 +86,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A full collector queue drops rather than stalling local logging.** The
   hand-set drop-in sets `queue.timeoutEnqueue="0"`. A lost collector is tried
   again after 10 seconds, later at least once a minute.
+- **A kernel line cannot choose another facility.** `imklog` keeps the
+  kernel timestamp, so a second `<PRI>` in the text stays text
+  (GHSA-vj8g-x55g-mp3x). A line written to `/dev/kmsg` still keeps the
+  facility the kernel parsed.
+- **rsyslog starts only when `/var/log` is a mount point.** If the log
+  partition, the tmpfs and the bind mount all fail, the daemon stays
+  stopped, and no log file grows on the overlay.
+- **The collector queue holds 10000 lines**, and forwarded lines use
+  RFC 5424, so they carry the year and the time zone.
+- **A hand-set `-R` can name an IPv6 address** in brackets, with or
+  without a port.
 
 ### Components
 

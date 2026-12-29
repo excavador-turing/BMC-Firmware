@@ -7,6 +7,8 @@ IMPORT=${IMPORT:-/usr/sbin/import-syslog-collector}
 # refuses a missing work directory. Create it on every start.
 WORK=${WORK:-/run/rsyslog}
 LOCK=${LOCK:-/var/run/$DAEMON.lock}
+VARLOG=${VARLOG:-/var/log}
+MOUNTPOINT_BIN=${MOUNTPOINT_BIN:-mountpoint}
 
 RSYSLOGD_ARGS=""
 
@@ -15,6 +17,13 @@ RSYSLOGD_ARGS=""
 
 start() {
 	printf 'Starting %s: ' "$DAEMON"
+	# The overlay is NAND. If /var/log is not a mount point, a log file
+	# would grow there. S00varlog mounts a tmpfs or the log partition.
+	if ! "$MOUNTPOINT_BIN" -q "$VARLOG"; then
+		echo "FAIL"
+		echo "$VARLOG is not a mount point; $DAEMON is not started" >&2
+		return 1
+	fi
 	if ! mkdir -p "$WORK"; then
 		echo "FAIL"
 		return 1

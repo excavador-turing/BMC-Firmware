@@ -107,3 +107,12 @@ for line in "a login line" "a bmcd line"; do
 		{ echo "the collector received more than once: $line" >&2; exit 1; }
 	echo "the collector received: $line"
 done
+
+# RFC 5424 carries the year. The local files keep the Debian form.
+if grep -qE '202[0-9]-' "$work/received"; then
+	echo "the collector received an RFC 5424 timestamp"
+else
+	echo "the collector did not receive an RFC 5424 timestamp" >&2
+	cat "$work/received" >&2
+	exit 1
+fi

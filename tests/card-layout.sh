@@ -51,7 +51,33 @@ done
 	printf 'MOUNTPOINT="%s"\nmount_mmc "$1"\n' "$work/overlay"
 } > "$work/mount_mmc"
 
+# The runner's udev can still be creating the partition nodes, and it
+# can take them away again while it probes the disk.
+wait_disk() {
+	n=0
+	while [ "$n" -lt 50 ]; do
+		if [ -b "${DISK}p4" ]; then
+			p4=$(blkid -p -o value -s PART_ENTRY_NAME "${DISK}p4" 2>/dev/null || true)
+			case "$p4" in
+				overlay|overlay-new) break ;;
+			esac
+		elif [ -b "${DISK}p2" ]; then
+			p2=$(blkid -p -o value -s PART_ENTRY_NAME "${DISK}p2" 2>/dev/null || true)
+			[ "$p2" = rootfs ] && break
+		fi
+		n=$((n + 1))
+		sleep 0.1
+	done
+	if command -v udevadm > /dev/null 2>&1; then
+		udevadm settle --timeout=5 > /dev/null 2>&1 || true
+	fi
+	if command -v flock > /dev/null 2>&1; then
+		flock -x "$DISK" true || true
+	fi
+}
+
 run() {
+	wait_disk
 	echo 0 > "$work/steps"
 	PATH="$work/bin:$PATH" sh "$work/mount_mmc" "$DISK" > "$work/out" 2>&1 < /dev/null
 }
@@ -67,11 +93,13 @@ new_card() {
 	truncate -s 47M "$work/card"
 	truncate -s 400M "$work/card"
 	DISK=$(losetup -P -f --show "$work/card")
+	wait_disk
 	CUT=999
 	export CUT
 }
 name() { blkid -p -o value -s PART_ENTRY_NAME "${DISK}p$1" 2>/dev/null; }
 laid_out() {
+	wait_disk
 	[ "$(name 3)" = log ] && [ "$(name 4)" = overlay ] && [ ! -e "${DISK}p5" ] &&
 		mountpoint -q "$work/overlay" &&
 		[ "$(blkid -p -o value -s TYPE "${DISK}p3")" = ext4 ]
@@ -119,6 +147,7 @@ new_card
 printf '%s\n' 'size=16MiB,name=log' 'name=overlay' |
 	sfdisk -q --no-reread --no-tell-kernel --append "$DISK"
 partx --add --nr 3:4 "$DISK"
+wait_disk
 if run && laid_out; then
 	ok "an empty log and an empty overlay are formatted"
 else

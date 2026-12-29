@@ -34,14 +34,31 @@ export WORK="$work/rsyslog"
 export IMPORT="$work/import"
 export PIDFILE="$work/rsyslogd.pid"
 export LOCK="$work/rsyslogd.lock"
+export VARLOG="$work/varlog"
+export MOUNTPOINT_BIN="$bin/mountpoint"
 printf '#!/bin/sh\nexit 0\n' > "$IMPORT"
 chmod +x "$IMPORT"
+mkdir -p "$VARLOG"
+cat > "$bin/mountpoint" <<'STUB'
+#!/bin/sh
+[ "${STUB_VARLOG_MOUNTED:-1}" = 1 ]
+STUB
+chmod +x "$bin/mountpoint"
 
 rm -rf "$WORK"
 if "$SCRIPT" start > "$work/out" 2>&1 && [ -d "$WORK" ]; then
 	ok "start creates the rsyslog work directory"
 else
 	bad "start creates the rsyslog work directory: $(cat "$work/out")"
+fi
+
+rm -rf "$WORK"
+if STUB_VARLOG_MOUNTED=0 "$SCRIPT" start > "$work/out" 2>&1; then
+	bad "start refuses a /var/log that is not a mount point: $(cat "$work/out")"
+elif [ ! -d "$WORK" ]; then
+	ok "start refuses a /var/log that is not a mount point"
+else
+	bad "start refuses a /var/log that is not a mount point: work directory was created"
 fi
 
 rm -rf "$WORK"

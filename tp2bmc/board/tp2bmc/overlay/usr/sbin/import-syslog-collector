@@ -52,9 +52,31 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$hostport" ] || exit 0
 
-host=${hostport%:*}
-port=${hostport##*:}
-[ "$host" != "$hostport" ] || port=514
+# [IPv6], [IPv6]:port, host:port, or a bare host. A bare IPv6 has more than
+# one colon and no brackets; take it whole, as bmcd does.
+host=
+port=514
+case "$hostport" in
+	\[*\]:*)
+		host=${hostport#\[}
+		host=${host%%\]*}
+		port=${hostport##*:}
+		;;
+	\[*\])
+		host=${hostport#\[}
+		host=${host%\]}
+		;;
+	*)
+		colons=$(printf '%s' "$hostport" | tr -cd ':' | wc -c)
+		if [ "$colons" -gt 1 ]; then
+			host=$hostport
+		else
+			host=${hostport%:*}
+			port=${hostport##*:}
+			[ "$host" != "$hostport" ] || port=514
+		fi
+		;;
+esac
 [ -n "$host" ] || exit 0
 
 mkdir -p "${DROPIN%/*}"
@@ -65,8 +87,9 @@ action(
 	target="$host"
 	port="$port"
 	protocol="udp"
+	template="RSYSLOG_SyslogProtocol23Format"
 	queue.type="linkedList"
-	queue.size="1000"
+	queue.size="10000"
 	queue.timeoutEnqueue="0"
 	action.resumeRetryCount="-1"
 	action.resumeInterval="10"
