@@ -15,10 +15,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The BMC can send its logs to an OpenTelemetry collector, or to VictoriaLogs
+  directly.** It sends the lines of its daemon and the messages of the kernel over
+  OTLP/HTTP. It is off until you turn it on: with the card "Log export
+  (OpenTelemetry)" on the Maintenance page, with `tpi otlp set`, or over the API. You can
+  give a CA certificate and headers, and send a test line. Records wait only in memory,
+  never on the flash. For the idea
+  [#22](https://github.com/excavador-turing/BMC-Firmware/discussions/22).
 - **You can log in over SSH with an ECDSA 384 key** (`ecdsa-sha2-nistp384`). The SSH
   server of the BMC now accepts it, next to the key types it accepted before. A
   certificate of this type is not accepted, and ECDSA 521 keys are still refused. The
   host keys of the BMC do not change.
+
+### Components
+
+- **bmcd 2.60.0**, from 2.59.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.60.0/CHANGELOG.md)).
+- **tpi 3.6.0**, from 3.5.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.6.0/CHANGELOG.md)).
+- **BMC-UI 4.17.0**, from 4.16.1 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.17.0/CHANGELOG.md)).
 
 ## [v2.71.1] — 2026-12-28
 
