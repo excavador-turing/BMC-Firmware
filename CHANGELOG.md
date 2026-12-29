@@ -13,13 +13,61 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **You can log in over SSH with an ECDSA 384 key** (`ecdsa-sha2-nistp384`). The SSH
+  server of the BMC now accepts it, next to the key types it accepted before. A
+  certificate of this type is not accepted, and ECDSA 521 keys are still refused. The
+  host keys of the BMC do not change.
+
+## [v2.71.1] — 2026-12-28
+
+**Updates with DHCP and VLANs.**
+mdella ([@mdella](https://github.com/mdella)) reported this with the logs, the cause and a
+workaround, and Cheshire reported on Discord that updates went back with DHCP. Thank you
+both.
+
+Tested by us in a container with two DHCP servers on two VLANs: before the fix the address
+came from the wrong network, with the fix from the right one. **We have no board with two
+VLANs on its two network ports.**
+
+### Fixed
+
+- **With VLANs and DHCP, the BMC no longer takes its address from the wrong network.**
+  The lease request could go out before the VLANs of your switch layout were set, so a
+  DHCP server on another VLAN could answer. The BMC was then unreachable until the lease
+  ran out, and an update could go back to the old firmware. This also holds for the
+  first boot after the update: the network settings file is brought up to date before
+  the network starts. A file that you wrote by hand is not touched. Thank you to mdella
+  ([@mdella](https://github.com/mdella)), who reported it and found the cause
+  ([#312](https://github.com/excavador-turing/BMC-Firmware/issues/312)).
+- **With failover, a network setting that fails at boot no longer leaves the BMC without an
+  address.** The BMC then only loses the preference for GE0. We found this in the code; nobody
+  reported it.
+
+### Components
+
+- **bmcd 2.59.1**, from 2.59.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.59.1/CHANGELOG.md)).
+
+## [v2.71.0] — 2026-12-28
+
 **SSH keys and the password, on one board or on many at once.**
 danste22 ([@danste22](https://github.com/danste22)) made this a part of the plan for
 hardening ([discussion 173](https://github.com/excavador-turing/BMC-Firmware/discussions/173)),
 wrote the new login answers, and brought Linux and Buildroot up to date.
 KellenRenshaw ([@KellenRenshaw](https://github.com/KellenRenshaw)) and logic
 ([@logic](https://github.com/logic)) gave the ideas for the two new notes in the web
-page. Thank you all.
+page. maximede reported on Discord, from a v2.4 board, that the restart text was wrong
+and that names were missing. Cheshire found on Discord why updates went back on a board
+with slow DHCP. Thank you all.
+
+Tested by us on one v2.5.2 board with four running nodes, with the release candidates:
+three updates in a row and a full restart through U-Boot. The nodes kept running, their
+network was away for about half a minute, and the settings, the keys and the certificate
+were the same after it. The page for keys and passwords was tried on two v2.5.2 boards at
+once. The new restart text and the node names were tested in a browser. The longer wait
+for DHCP was tested with the scripts of the image, not on a board with a slow DHCP
+server. **We did not test this version on a v2.4 board.**
 
 ### Added
 
@@ -30,7 +78,7 @@ page. Thank you all.
   ([discussion 29](https://github.com/excavador-turing/BMC-Firmware/discussions/29)).
   Every board gives its own result, and a warning names the boards that would lose
   their last key. The fleet page is not in this firmware: it is a container of its own,
-  [`turing-fleet`](https://github.com/excavador-turing/BMC-UI/releases/tag/v4.16.0).
+  [`turing-fleet`](https://github.com/excavador-turing/BMC-UI/releases/tag/v4.16.1).
 - Two notes in the web page: which key an automatic certificate is asked for, and why
   the RX drops of GE0 and GE1 can go up slowly on a healthy board.
 
@@ -104,11 +152,28 @@ page. Thank you all.
   hand-set drop-in sets `queue.timeoutEnqueue="0"`. A lost collector is tried
   again after 10 seconds, later at least once a minute.
 
+### Fixed
+
+- **An update no longer goes back only because DHCP is slow.** After an update the board
+  checks that your router still answers, and goes back to the old firmware if it does not.
+  The 60 seconds for this check also ran while the board still waited for its address, so
+  a board with a slow DHCP server lost every update. The board now waits up to five
+  minutes for its address first. Thank you to Cheshire, who reported it on Discord and
+  found the reason.
+- **The web page now says what a restart of the BMC does to the nodes.** On every board
+  the nodes lose their network for about half a minute, because the on-board switch
+  restarts too; the text did not say so. On a v2.4 board the page said that every restart
+  cuts the power of the nodes. With firmware v2.65.0 or newer they normally keep it, but
+  this is not certain: shut them down first if a power loss would do harm. Thank you to
+  maximede.
+- **The names of your nodes are on all tabs of the page Network > Switch**, no longer on
+  the first tab only. Thank you to maximede.
+
 ### Components
 
 - **bmcd 2.59.0**, from 2.58.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.59.0/CHANGELOG.md)).
 - **tpi 3.5.0**, from 3.4.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.5.0/CHANGELOG.md)).
-- **BMC-UI 4.16.0**, from 4.15.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.16.0/CHANGELOG.md)).
+- **BMC-UI 4.16.1**, from 4.15.0 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.16.1/CHANGELOG.md)).
 
 ## [v2.70.0] — 2026-12-28
 
