@@ -14,3 +14,6 @@ output
 sccache-stats.txt
 sdk-toolchain.tar.gz
 sdk
+
+# Local board procedure. Not part of the repository.
+docs/test-syslog.md

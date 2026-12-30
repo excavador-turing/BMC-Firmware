@@ -42,8 +42,8 @@ and the one-shot `nextboot` variable is already used up, so the board starts the
 previous image.
 
 The script writes its reasons to `/mnt/overlay/postupdate.log`. Both images
-mount `/mnt/overlay`, so the log survives a rollback. `/var/log` is in RAM and
-does not.
+mount `/mnt/overlay`, so the log survives a rollback. `/var/log` is in RAM on
+NAND and does not.
 
 ```sh
 ssh root@BMC "cat /mnt/overlay/postupdate.log"
