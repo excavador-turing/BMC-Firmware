@@ -41,6 +41,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   can use one of the two or both. The lines are not encrypted. Every change over the API
   now writes one audit line, with the user and the address it came from. The system log
   in this release is the work of [@danste22](https://github.com/danste22). Thank you!
+- **GLOSSARY.md names the language of this fork.** Comments, issues and pull
+  requests use those terms. The file does not change the image.
 
 ### Changed
 
