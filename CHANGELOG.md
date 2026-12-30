@@ -26,6 +26,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   server of the BMC now accepts it, next to the key types it accepted before. A
   certificate of this type is not accepted, and ECDSA 521 keys are still refused. The
   host keys of the BMC do not change.
+- **The BMC can also send its system log to a syslog server**, over TCP or UDP. It is
+  off until you turn it on: with the card "Collector" on the Maintenance page, with
+  `tpi syslog set`, or over the API. It works next to the OpenTelemetry export, and you
+  can use one of the two or both. The lines are not encrypted. Every change over the API
+  now writes one audit line, with the user and the address it came from. The system log
+  in this release is the work of [@danste22](https://github.com/danste22). Thank you!
 
 ### Changed
 
