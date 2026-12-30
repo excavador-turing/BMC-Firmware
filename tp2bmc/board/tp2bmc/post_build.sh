@@ -156,3 +156,8 @@ mkdir -p "${TARGET_DIR}/var/log"
 	{ echo "post_build.sh: S00varlog is missing" >&2; exit 1; }
 [ -x "${TARGET_DIR}/usr/sbin/import-syslog-collector" ] ||
 	{ echo "post_build.sh: import-syslog-collector is missing" >&2; exit 1; }
+
+# Without it a factory card keeps an overlay of 32 MiB. Buildroot does not
+# build it by default, and nothing else in the image would miss it.
+[ -x "${TARGET_DIR}/sbin/resize2fs" ] || [ -x "${TARGET_DIR}/usr/sbin/resize2fs" ] ||
+	{ echo "post_build.sh: resize2fs is missing" >&2; exit 1; }

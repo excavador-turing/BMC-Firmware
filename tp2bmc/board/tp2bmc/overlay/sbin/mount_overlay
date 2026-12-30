@@ -16,8 +16,10 @@ UBI_SIZE2_5=$((126976*1250)) # 1250 LEB
 
 # returns the maximum allowed size of the user overlay (defined in LEB's)
 overlay_size() {
-    local ubi_partition=$(grep -l 'ubi' /sys/class/mtd/*/name | xargs dirname)
-    local mtd_size=$(cat "$ubi_partition/size")
+    local ubi_partition
+    local mtd_size
+    ubi_partition=$(grep -l 'ubi' /sys/class/mtd/*/name | xargs dirname)
+    mtd_size=$(cat "$ubi_partition/size")
     if [ "$mtd_size" -le 133169152 ]; then
         echo "$UBI_SIZE2_4"
     else
@@ -168,10 +170,75 @@ mount_mmc() {
 			exit 1
 		fi
 		OVERLAY=$OVERLAY_NEW
+	else
+		# A factory card bakes overlay at 32 MiB. Grow it once to the end
+		# of the card. A field card whose overlay already fills the rest
+		# is left alone.
+		grow_factory_overlay "$DEVPATH" "$OVERLAY"
 	fi
 
 	# Mount it on the mountpoint
 	mount "$OVERLAY" "$MOUNTPOINT"
+}
+
+# ext4 size in bytes, from the superblock. Empty when it cannot be read.
+ext4_bytes() {
+	tune2fs -l "$1" 2>/dev/null | awk '
+		/^Block count:/ { blocks = $3 }
+		/^Block size:/ { size = $3 }
+		END { if (blocks && size) printf "%.0f\n", blocks * size }'
+}
+
+grow_failed() {
+	echo "mount_overlay: $*"
+	printf '<4>mount_overlay: %s\n' "$*" > /dev/kmsg 2>/dev/null || true
+}
+
+# grow_factory_overlay DEVPATH PARTPATH
+#
+# A factory card has an overlay of 32 MiB. Grow the partition to the end of
+# the card, then the filesystem to the end of the partition. Each looks at
+# what is there, so a power cut between the two is finished by the next start.
+#
+# Nothing here is fatal: the board still mounts the overlay it has.
+grow_factory_overlay() {
+	DEVPATH=$1
+	PARTPATH=$2
+	# The caller looks overlay up on DEVPATH. Refuse a path that is
+	# not a partition of that disk, so sfdisk cannot change another one.
+	case "$PARTPATH" in
+		"$DEVPATH"p*) ;;
+		*) return 0 ;;
+	esac
+
+	part_size=$(blockdev --getsize64 "$PARTPATH" 2>/dev/null || echo 0)
+	[ "$part_size" -gt 0 ] || return 0
+	if [ "$part_size" -le $((33 * 1024 * 1024)) ]; then
+		partno=${PARTPATH##*p}
+		if ! sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "$DEVPATH" ||
+			! printf '%s\n' ', +' | sfdisk --no-reread --no-tell-kernel -N "$partno" "$DEVPATH"; then
+			grow_failed "the overlay partition could not grow"
+			return 0
+		fi
+		partx --update --nr "$partno" "$DEVPATH" || true
+		part_size=$(blockdev --getsize64 "$PARTPATH" 2>/dev/null || echo 0)
+	fi
+
+	# mke2fs leaves a few MiB at the end unused when they are too small for a
+	# block group. That is not a filesystem that still has to grow.
+	fs_size=$(ext4_bytes "$PARTPATH" || true)
+	[ -n "$fs_size" ] || return 0
+	[ $((part_size - fs_size)) -gt $((8 * 1024 * 1024)) ] || return 0
+
+	# resize2fs refuses a filesystem that was not checked. 1 means that
+	# e2fsck corrected something.
+	status=0
+	e2fsck -fp "$PARTPATH" || status=$?
+	if [ "$status" -gt 1 ]; then
+		grow_failed "e2fsck returned $status; the overlay keeps its size"
+		return 0
+	fi
+	resize2fs "$PARTPATH" || grow_failed "resize2fs failed; the overlay keeps its size"
 }
 
 #
@@ -185,7 +252,7 @@ ubi_resolve() {
 	for entry in /sys/class/ubi/*; do
 		if [ ! -f $entry/name ]; then continue; fi
 		if grep -Fxq "$NAME" $entry/name >/dev/null; then
-			echo /dev/$(basename "$entry")
+			echo "/dev/$(basename "$entry")"
 			return 0
 		fi
 	done
@@ -200,7 +267,8 @@ ubi_resolve() {
 #
 mount_ubifs() {
 	if ! ubidev=$(ubi_resolve "$UBI_OVERLAY"); then
-		local ubi_size=$(overlay_size)
+		local ubi_size
+		ubi_size=$(overlay_size)
 		ubimkvol /dev/ubi0 -N $UBI_OVERLAY -s "$ubi_size"
 		ubidev=$(ubi_resolve "$UBI_OVERLAY")
 		mkfs.ubifs "$ubidev"
@@ -220,7 +288,7 @@ done
 case "$ROOTDEV" in
 *mmcblk*)
 	ROOTPART=$(basename "$ROOTDEV")
-	DEVPATH=/dev/$(basename $(readlink -f "/sys/class/block/$ROOTPART/.."))
+	DEVPATH=/dev/$(basename "$(readlink -f "/sys/class/block/$ROOTPART/..")")
 	mount_mmc "$DEVPATH"
 	;;
 *ubiblock*)
