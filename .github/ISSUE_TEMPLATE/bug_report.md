@@ -28,10 +28,12 @@ not.
 **What the board says about it** — anything relevant from:
 
 ```
-$ ls -t /var/log/bmcd.*.log | head -1 | xargs tail -50
+$ tail -50 /var/log/syslog
+$ tail -50 /var/log/bmcd.log
 $ cat /mnt/overlay/postupdate.log        # if this is about an upgrade
 ```
 
-`/var/log` is a tmpfs and does not survive a reboot; `/mnt/overlay` does.
+`/var/log` survives a reboot only on a card with a `log` partition;
+`/mnt/overlay` always does.
 
 **Anything else** — screenshots, a console recording, what changed just before.

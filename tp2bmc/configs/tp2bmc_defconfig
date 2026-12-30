@@ -122,13 +122,17 @@ BR2_PACKAGE_HOST_UBOOT_TOOLS=y
 
 # Packages
 BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_TP2BMC_PATH)/board/tp2bmc/busybox.fragment"
+# rsyslog depends on this: without it, BusyBox hides every package that
+# replaces one of its applets, and rsyslog replaces syslogd.
+BR2_PACKAGE_BUSYBOX_SHOW_OTHERS=y
 BR2_PACKAGE_CA_CERTIFICATES=y
 BR2_PACKAGE_CHRONY=y
 BR2_PACKAGE_DOSFSTOOLS_FSCK_FAT=y
 BR2_PACKAGE_DOSFSTOOLS_MKFS_FAT=y
 BR2_PACKAGE_DOSFSTOOLS=y
 BR2_PACKAGE_E2FSPROGS=y
-BR2_PACKAGE_E2FSPROGS=y
+# mount_overlay grows the overlay of a factory card with it.
+BR2_PACKAGE_E2FSPROGS_RESIZE2FS=y
 BR2_PACKAGE_F2FS_TOOLS=y
 BR2_PACKAGE_IFUPDOWN_NG=y
 BR2_PACKAGE_IPROUTE2=y
@@ -195,6 +199,11 @@ BR2_PACKAGE_MTD_UBIFS_UTILS=y
 BR2_PACKAGE_MTD=y
 BR2_PACKAGE_OPENSSH=y
 BR2_PACKAGE_OPENSSL=y
+# The system log. rsyslog holds lines until the network is up, which BusyBox
+# syslogd does not. Extra plugins stay off: they pull in curl, gnutls and
+# the other optional inputs this board does not use.
+BR2_PACKAGE_RSYSLOG=y
+# BR2_PACKAGE_RSYSLOG_EXTRA_PLUGINS is not set
 # parted and partprobe are unused. partx adds the overlay partition
 # while root is mounted from the card. partprobe cannot.
 # BR2_PACKAGE_PARTED is not set

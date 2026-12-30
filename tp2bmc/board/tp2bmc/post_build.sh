@@ -133,3 +133,31 @@ if [ -f "${mconf}" ]; then
 		printf '2-1(\\.[1-4])?(:.*)?\troot:root\t660\t*/usr/bin/%s\n' "${mdev_script}" >>"${mconf}"
 	fi
 fi
+
+# /var/log is a symlink to /tmp in the sysv skeleton. A mount on that symlink
+# would cover /tmp. Replace it with a real directory in the image; S00varlog
+# mounts the tmpfs on it at boot.
+if [ -L "${TARGET_DIR}/var/log" ]; then
+	rm -f "${TARGET_DIR}/var/log"
+fi
+mkdir -p "${TARGET_DIR}/var/log"
+[ -d "${TARGET_DIR}/var/log" ] && [ ! -L "${TARGET_DIR}/var/log" ] ||
+	{ echo "post_build.sh: /var/log is not a real directory" >&2; exit 1; }
+
+# rsyslog replaces BusyBox syslogd and klogd. Leaving those init scripts in
+# the image would start a second logger.
+[ ! -e "${TARGET_DIR}/etc/init.d/S01syslogd" ] ||
+	{ echo "post_build.sh: S01syslogd is still in the image" >&2; exit 1; }
+[ ! -e "${TARGET_DIR}/etc/init.d/S02klogd" ] ||
+	{ echo "post_build.sh: S02klogd is still in the image" >&2; exit 1; }
+[ -x "${TARGET_DIR}/etc/init.d/S01rsyslogd" ] ||
+	{ echo "post_build.sh: S01rsyslogd is missing" >&2; exit 1; }
+[ -x "${TARGET_DIR}/etc/init.d/S00varlog" ] ||
+	{ echo "post_build.sh: S00varlog is missing" >&2; exit 1; }
+[ -x "${TARGET_DIR}/usr/sbin/import-syslog-collector" ] ||
+	{ echo "post_build.sh: import-syslog-collector is missing" >&2; exit 1; }
+
+# Without it a factory card keeps an overlay of 32 MiB. Buildroot does not
+# build it by default, and nothing else in the image would miss it.
+[ -x "${TARGET_DIR}/sbin/resize2fs" ] || [ -x "${TARGET_DIR}/usr/sbin/resize2fs" ] ||
+	{ echo "post_build.sh: resize2fs is missing" >&2; exit 1; }
