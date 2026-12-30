@@ -1,0 +1,98 @@
+#!/bin/sh
+#
+# Take over a collector that was set by hand in /etc/default/syslogd.
+# rsyslog does not read that file. The first start writes an rsyslog drop-in
+# from a -R value, and leaves the old file untouched.
+
+set -eu
+
+DEFAULT=${DEFAULT:-/etc/default/syslogd}
+DROPIN=${DROPIN:-/etc/rsyslog.d/50-hand-set.conf}
+# Once bmcd owns the collector, the hand-set drop-in must stay gone.
+# Otherwise the next boot writes it again, and both files forward.
+SETTINGS=${SETTINGS:-/etc/bmcd/syslog.json}
+COLLECTOR=${COLLECTOR:-/etc/rsyslog.d/50-collector.conf}
+
+[ -r "$DEFAULT" ] || exit 0
+[ ! -e "$DROPIN" ] || exit 0
+[ ! -e "$SETTINGS" ] || exit 0
+[ ! -e "$COLLECTOR" ] || exit 0
+
+# Last SYSLOGD_ARGS= line wins. Read, do not source: a typo must not stop boot.
+# Strip a matching pair of quotes from the whole value, then parse. A greedy
+# capture used to keep the closing quote when -L was absent.
+args=$(sed -n 's/^[[:space:]]*SYSLOGD_ARGS=//p' "$DEFAULT" | tail -n 1)
+args=${args%"${args##*[![:space:]]}"}
+case "$args" in
+	\"*\")
+		args=${args#\"}
+		args=${args%\"}
+		;;
+	\'*\')
+		args=${args#\'}
+		args=${args%\'}
+		;;
+esac
+[ -n "$args" ] || exit 0
+
+hostport=
+# shellcheck disable=SC2086
+set -- $args
+while [ $# -gt 0 ]; do
+	case "$1" in
+		-R)
+			shift
+			hostport=${1:-}
+			;;
+		-R*)
+			hostport=${1#-R}
+			;;
+	esac
+	[ $# -eq 0 ] || shift
+done
+[ -n "$hostport" ] || exit 0
+
+# [IPv6], [IPv6]:port, host:port, or a bare host. A bare IPv6 has more than
+# one colon and no brackets; take it whole, as bmcd does.
+host=
+port=514
+case "$hostport" in
+	\[*\]:*)
+		host=${hostport#\[}
+		host=${host%%\]*}
+		port=${hostport##*:}
+		;;
+	\[*\])
+		host=${hostport#\[}
+		host=${host%\]}
+		;;
+	*)
+		colons=$(printf '%s' "$hostport" | tr -cd ':' | wc -c)
+		if [ "$colons" -gt 1 ]; then
+			host=$hostport
+		else
+			host=${hostport%:*}
+			port=${hostport##*:}
+			[ "$host" != "$hostport" ] || port=514
+		fi
+		;;
+esac
+[ -n "$host" ] || exit 0
+
+mkdir -p "${DROPIN%/*}"
+cat > "$DROPIN" <<EOF
+# Imported from $DEFAULT. UDP, as BusyBox syslogd used.
+action(
+	type="omfwd"
+	target="$host"
+	port="$port"
+	protocol="udp"
+	template="RSYSLOG_SyslogProtocol23Format"
+	queue.type="linkedList"
+	queue.size="10000"
+	queue.timeoutEnqueue="0"
+	action.resumeRetryCount="-1"
+	action.resumeInterval="10"
+	action.resumeIntervalMax="60"
+)
+EOF

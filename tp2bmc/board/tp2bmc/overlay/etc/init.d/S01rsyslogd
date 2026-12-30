@@ -1,0 +1,98 @@
+#!/bin/sh
+
+DAEMON="rsyslogd"
+PIDFILE=${PIDFILE:-/var/run/$DAEMON.pid}
+IMPORT=${IMPORT:-/usr/sbin/import-syslog-collector}
+# /run is a tmpfs. rsyslog.conf names this directory, and rsyslogd -N1
+# refuses a missing work directory. Create it on every start.
+WORK=${WORK:-/run/rsyslog}
+LOCK=${LOCK:-/var/run/$DAEMON.lock}
+VARLOG=${VARLOG:-/var/log}
+MOUNTPOINT_BIN=${MOUNTPOINT_BIN:-mountpoint}
+
+RSYSLOGD_ARGS=""
+
+# shellcheck source=/dev/null
+[ -r "/etc/default/$DAEMON" ] && . "/etc/default/$DAEMON"
+
+start() {
+	printf 'Starting %s: ' "$DAEMON"
+	# The overlay is NAND. If /var/log is not a mount point, a log file
+	# would grow there. S00varlog mounts a tmpfs or the log partition.
+	if ! "$MOUNTPOINT_BIN" -q "$VARLOG"; then
+		echo "FAIL"
+		echo "$VARLOG is not a mount point; $DAEMON is not started" >&2
+		return 1
+	fi
+	if ! mkdir -p "$WORK"; then
+		echo "FAIL"
+		return 1
+	fi
+	"$IMPORT" || true
+	# shellcheck disable=SC2086 # we need the word splitting
+	start-stop-daemon -S -q -p "$PIDFILE" -x "/usr/sbin/$DAEMON" \
+		-- $RSYSLOGD_ARGS
+	status=$?
+	if [ "$status" -eq 0 ]; then
+		echo "OK"
+	else
+		echo "FAIL"
+	fi
+	return "$status"
+}
+
+stop() {
+	printf 'Stopping %s: ' "$DAEMON"
+	start-stop-daemon -K -q -p "$PIDFILE"
+	status=$?
+	if [ "$status" -eq 0 ]; then
+		echo "OK"
+	else
+		echo "FAIL"
+	fi
+	return "$status"
+}
+
+wait_stopped() {
+	n=0
+	while [ "$n" -lt 10 ]; do
+		if [ ! -f "$PIDFILE" ]; then
+			return 0
+		fi
+		pid=$(cat "$PIDFILE" 2>/dev/null || true)
+		if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+			return 0
+		fi
+		n=$((n + 1))
+		sleep 1
+	done
+	# Two of them would write the same files and fight for /dev/log.
+	echo "$DAEMON did not stop in 10 seconds; killing it"
+	kill -9 "$pid" 2>/dev/null || true
+	sleep 1
+	rm -f "$PIDFILE"
+}
+
+# One at a time. bmcd restarts rsyslog after each change of the collector or
+# the hostname, and two restarts that overlap leave two daemons running.
+restart() {
+	(
+		flock 9
+		stop
+		wait_stopped
+		# Closed here, or the daemon would hold the lock while it runs.
+		start 9>&-
+	) 9> "$LOCK"
+}
+
+case "$1" in
+	start|stop|restart)
+		"$1";;
+	reload)
+		# Restart, since there is no true "reload" feature (does not
+		# reconfigure/restart on SIGHUP, just closes all open files).
+		restart;;
+	*)
+		echo "Usage: $0 {start|stop|restart|reload}"
+		exit 1
+esac
