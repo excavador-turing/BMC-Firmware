@@ -55,6 +55,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the overlay and `/mnt/rom` can be `/dev/root`. `S00varlog` looked only at
   `/` for `/dev/mmcblk*`, so `/var/log` stayed on the 8 MiB tmpfs even when
   the card had a `log` partition.
+- **A factory card keeps the system log on a 16 MiB partition.** The image
+  bakes `log` at 16 MiB and `overlay` at 32 MiB. First boot grows `overlay`
+  to the end of the card, once. A second boot changes nothing.
 
 ### Fixed
 
@@ -97,6 +100,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   RFC 5424, so they carry the year and the time zone.
 - **A hand-set `-R` can name an IPv6 address** in brackets, with or
   without a port.
+- `mount_overlay` passes the shell checker.
+- **The image has `resize2fs`.** It was missing, so only the partition of a
+  factory overlay grew, and the filesystem stayed at 32 MiB. The build now
+  fails without it.
+- **A factory overlay grows by filesystem size, not only partition size.**
+  If power fails after `sfdisk` and before `resize2fs`, the next boot
+  finishes the work. `e2fsck` checks the filesystem first. A card whose
+  filesystem already fills its partition, up to 8 MiB, is left alone, and
+  so is a partition that is not on the root disk.
+- **The factory `log` image keeps the default ext4 journal**, matching a
+  product card formatted with `mke2fs -t ext4`.
+- **A failed grow is written to the log**, with the step that failed. The
+  board still starts with the overlay it has.
+- **A factory overlay can grow past 32 GiB.** A 32 MiB ext4 reserved too few
+  group-descriptor blocks, so `resize2fs` stopped on a 128 GB card and left
+  the filesystem damaged. The factory overlay is created with room to grow
+  to 2 TiB.
+- **`mount_overlay` finds `overlay` on the disk the board started from.**
+  `blkid` without a disk walks every device. The grow path already refused a
+  partition that was not on that disk. The factory-card test keeps a second
+  overlay on another loop, and waits until udev has finished with the disk.
 
 ### Components
 
