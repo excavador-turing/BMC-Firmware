@@ -124,9 +124,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Components
 
-- **bmcd 2.60.0**, from 2.59.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.60.0/CHANGELOG.md)).
-- **tpi 3.6.0**, from 3.5.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.6.0/CHANGELOG.md)).
-- **BMC-UI 4.17.0**, from 4.16.1 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.17.0/CHANGELOG.md)).
+- **bmcd 2.61.0**, from 2.59.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.61.0/CHANGELOG.md)).
+- **tpi 3.7.0**, from 3.5.0 ([what changed](https://github.com/excavador-turing/tpi/blob/v3.7.0/CHANGELOG.md)).
+- **BMC-UI 4.18.0**, from 4.16.1 ([what changed](https://github.com/excavador-turing/BMC-UI/blob/v4.18.0/CHANGELOG.md)).
 
 ## [v2.71.1] — 2026-12-28
 
