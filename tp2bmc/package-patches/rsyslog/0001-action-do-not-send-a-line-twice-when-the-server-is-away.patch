@@ -1,0 +1,48 @@
+From: excavador-turing <noreply@example.com>
+Subject: [PATCH] action: do not send a line twice when the server is away
+
+If the server cannot be reached when a line is given to a transactional
+action (omfwd over TCP is one), that line arrives twice after the server
+is back. Seen with the first line after a start of rsyslogd.
+
+processBatchMain() puts the line into the transaction, and then
+actionPrepare() answers "suspended". So the line is not marked as done.
+actionCommit() waits, retries and sends the whole transaction, this line
+too. The queue then finds the line not marked, puts it back, and it is
+sent again.
+
+Mark such a line as "submitted" (BATCH_STATE_SUB, which the queue treats
+like a line that was not processed), and mark it as done only when
+actionCommit() returns OK and leaves the action ready. After a failed or
+interrupted commit the line goes back to the queue, as before.
+
+---
+ action.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+--- a/action.c
++++ b/action.c
+@@ -1735,11 +1735,23 @@
+ 			   || localRet == RS_RET_PREVIOUS_COMMITTED ) {
+ 				batchSetElemState(pBatch, i, BATCH_STATE_COMM);
+ 				DBGPRINTF("processBatchMain: i %d, COMM state set\n", i);
++			} else if(localRet == RS_RET_SUSPENDED && pAction->isTransactional) {
++				/* already part of the transaction, outcome not yet known */
++				batchSetElemState(pBatch, i, BATCH_STATE_SUB);
+ 			}
+ 		}
+ 	}
+
+ 	iRet = actionCommit(pAction, pWti);
++	/* Only a commit that ended well sent these. In all other cases they stay
++	 * BATCH_STATE_SUB, which the queue re-enqueues like an unprocessed one.
++	 */
++	if(iRet == RS_RET_OK && getActionState(pWti, pAction) == ACT_STATE_RDY) {
++		for(i = 0 ; i < batchNumMsgs(pBatch) ; ++i) {
++			if(pBatch->eltState[i] == BATCH_STATE_SUB)
++				batchSetElemState(pBatch, i, BATCH_STATE_COMM);
++		}
++	}
+ 	RETiRet;
+ }
+

@@ -13,6 +13,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The first line of the system log could reach your syslog server twice over TCP.** It
+  happened when the server could not be reached at the moment of that line. The line now
+  arrives once. Thanks to [@adberger](https://github.com/adberger), who found it on a
+  v2.4 board.
+
 ## [v2.72.0] — 2026-12-30
 
 ### Added
