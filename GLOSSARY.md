@@ -20,36 +20,12 @@ _Avoid_: slot, in software text; server; worker
 The existing rail cycle of one node: bmcd cuts the rail, waits, and turns it back on. The OS is not asked. The wire path stays `POST /api/bmc/reset` and `tpi power reset`.
 _Avoid_: restart, reset, when this rail cycle is meant
 
-**restart**:
-Ask the OS on a node to reboot. The rail stays on. Offered only when node management is enabled for that node and the node is reachable.
-_Avoid_: hard reset, reset, when the OS reboot is meant
-
-**shutdown**:
-Ask the OS on a node to stop, wait until the node is down, then cut the rail.
-_Avoid_: power off, when this OS stop is meant
-
 **power off**:
-Cut a node's rail at once. The OS is not asked. On a node with node management enabled, the interface calls this **cut the power now**.
+Cut a node's rail at once. The OS is not asked.
 _Avoid_: shutdown, when the rail cut is meant
 
-**cut the power now**:
-The interface name for power off on a node with node management enabled.
-_Avoid_: shutdown
-
-**node management**:
-Optional in-band control of a compute module, over SSH or, on a Talos node, over the Talos API: OS state, versions, temperature, reachability, OS shutdown and OS restart. Off by default, for each node separately.
-_Avoid_: node SSH, in-band management, when this feature is meant
-
-**node script**:
-The POSIX script on a compute module that answers `status`, `halt` and `reboot` for node management. The source of truth is BMC-Firmware. Suggested name `bmc-node`.
-_Avoid_: agent, daemon, when this script is meant
-
-**enabled node**:
-A node for which node management is turned on.
-_Avoid_: active node, managed node; a node that is only powered on
-
 **Talos node**:
-A node that runs Talos Linux. It has no SSH, so node management uses the Talos API.
+A node that runs Talos Linux. It has no SSH.
 _Avoid_: Kubernetes node
 
 **compute module**:
@@ -78,7 +54,7 @@ _Avoid_: latch, on its own
 
 **power cut**:
 The board losing its supply.
-_Avoid_: cut the power now, power off, when the whole board loses power
+_Avoid_: power off, when the whole board loses power
 
 **revision**:
 The board hardware version: v2.4, v2.5, v2.5.1, or v2.5.2. Behaviour that differs by revision is named with that revision.
@@ -289,7 +265,7 @@ Leave a rejected tentative image and return to the previous one.
 _Avoid_: revert, undo, fallback, when the promotion gate's refusal is meant
 
 **revert**:
-Put back an unconfirmed switch, address, inbound allowlist, or QoS change.
+Put back an unconfirmed switch, address, or QoS change.
 _Avoid_: rollback, undo, when a confirm window expires or the operator puts the change back
 
 **unstage**:
@@ -309,8 +285,8 @@ The firmware volume a staged image is written to.
 _Avoid_: other slot, inactive bank, spare volume, slot, when the connector is meant
 
 **candidate**:
-A firmware pre-release, `vX.Y.Z-rc.N`, published so it can be staged and checked before a final release.
-_Avoid_: beta, nightly, snapshot, test version
+A firmware pre-release, `vX.Y.Z-rc.N`, published so it can be staged and checked before a final release. Posts for testers may call it a test version.
+_Avoid_: beta, nightly, snapshot
 
 **final release**:
 The tagged firmware `vX.Y.Z` after a candidate has been tested on a board.
@@ -446,10 +422,6 @@ _Avoid_: fleet user, proxy user
 Anyone who may change the board: `root`, an extra user, or a fleet operator.
 _Avoid_: admin, superuser, fallback user
 
-**key-only SSH**:
-The setting under which SSH accepts keys and refuses passwords. The consoles keep password login.
-_Avoid_: switch, SSH lockdown, password SSH off
-
 **SSH key**:
 A public key in an account's `authorized_keys`. It lets the owner of the matching private key log in.
 _Avoid_: host key; key, on its own, where a host key or a certificate key could be meant
@@ -457,10 +429,6 @@ _Avoid_: host key; key, on its own, where a host key or a certificate key could 
 **host key**:
 The key with which an SSH server proves who it is. Say whose it is: the BMC's or a node's.
 _Avoid_: SSH key, fingerprint, when the key itself is meant
-
-**usable key**:
-An SSH key on the board that lets its owner log in: its type is one the board's SSH server accepts, and its account is not locked. Key-only SSH needs at least one.
-_Avoid_: valid key, any key
 
 **trusted proxy**:
 A proxy the board is configured to believe when it names the signed-in person. The fleet interface reaches a board this way.
@@ -569,7 +537,7 @@ The protocol that lets the bridge block one of two uplinks so they cannot form a
 _Avoid_: STP, as the name in ordinary prose; loop protection
 
 **confirm**:
-Keep a waiting switch, address, inbound allowlist, or QoS change. The request must arrive from the path you reach the board by. One that comes from the board itself proves nothing.
+Keep a waiting switch, address, or QoS change. The request must arrive from the path you reach the board by. One that comes from the board itself proves nothing.
 _Avoid_: accept, commit, promote
 
 **Try it**:
@@ -577,12 +545,8 @@ The address card's dry run of a new address, kept only if confirmed from that ad
 _Avoid_: apply, test, preview
 
 **confirm window**:
-The timed apply-then-keep for a switch, address, inbound allowlist, or QoS change. A second request from the path you reach the board by keeps it; if that request never arrives, the board puts the previous configuration back.
+The timed apply-then-keep for a switch, address, or QoS change. A second request from the path you reach the board by keeps it; if that request never arrives, the board puts the previous configuration back.
 _Avoid_: timeout, grace period, promotion gate
-
-**inbound allowlist**:
-The IPv4 and IPv6 networks that may reach the BMC's own services. It holds no host names. Empty means every source may.
-_Avoid_: firewall, packet filter, ACL, when this list is meant
 
 **Active Backup**:
 The bond mode in which one uplink carries the traffic and the other takes over when it fails. The other end needs two ordinary ports, not an LACP group.
@@ -619,10 +583,6 @@ _Avoid_: the error JSON, RFC 7807, in ordinary prose
 **hive**:
 The default branch of each excavador-turing repository. Pull requests merge here.
 _Avoid_: main, master, trunk
-
-**hive-accum**:
-`hive` plus the open pull-request branches. The board image for local testing is built from this. It is never edited by hand.
-_Avoid_: integration branch, staging, develop
 
 **pin**:
 The commit or release hash in the firmware that names which bmcd, tpi, or interface a firmware build carries.
