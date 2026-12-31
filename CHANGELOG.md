@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **GLOSSARY.md names the language of this fork.** Comments, issues and pull
+  requests use those terms. The file does not change the image.
+
 ### Fixed
 
 - **The first line of the system log could reach your syslog server twice over TCP.** It
