@@ -24,6 +24,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   happened when the server could not be reached at the moment of that line. The line now
   arrives once. Thanks to [@adberger](https://github.com/adberger), who found it on a
   v2.4 board.
+- **A wrong USB mode or node number in an API call is refused now.** `POST /usb` with mode
+  3 or 7 crashed the request, and node 256 was taken as node 1. Both now get an answer that
+  says which values are possible. `tpi` and the web page never sent such values. Found and
+  fixed by [@danste22](https://github.com/danste22)
+  ([#325](https://github.com/excavador-turing/BMC-Firmware/issues/325)). Thank you!
+- **The API description gives the right node numbers: 0 to 3.** It said 1 to 4, so a program
+  that followed it acted on the next node. It now also lists every USB mode and the mode of
+  the fan. Found and fixed by [@danste22](https://github.com/danste22)
+  ([#323](https://github.com/excavador-turing/BMC-Firmware/issues/323)).
 
 ### Components
 
