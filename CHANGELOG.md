@@ -25,6 +25,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   arrives once. Thanks to [@adberger](https://github.com/adberger), who found it on a
   v2.4 board.
 
+### Components
+
+- **bmcd 2.61.1**, from 2.61.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.61.1/CHANGELOG.md)).
+
 ## [v2.72.0] — 2026-12-30
 
 ### Added
