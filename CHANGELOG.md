@@ -20,14 +20,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   put in or taken out. That version moved the clock of the chip to a better source, and
   the old source, which was still needed to notice a button, was switched off. Found by
   [@danste22](https://github.com/danste22). Thank you!
-- **A reboot waits until `bmcd` has saved and ended**, for at most five seconds. Before,
-  the shutdown went on at once, and a change made right before it could be lost when the
-  storage was slow. A `bmcd` that hangs does not hold up the reboot
+- **A setting changed right before a restart is kept**: node power, USB mode, fan speed and
+  node information. They were written three seconds after the change, and a restart of the
+  BMC or of `bmcd` within that time lost them. `bmcd` now writes them when it is told to
+  stop, and a reboot waits for that, for at most five seconds. A `bmcd` that hangs does
+  not hold up the reboot
   ([#335](https://github.com/excavador-turing/BMC-Firmware/issues/335)). Found and fixed
   by [@danste22](https://github.com/danste22). Thank you!
 - **An update source with an expired certificate says so**, on the Firmware page and in
   `tpi-selfupdate`. It said "cannot reach", as if the network was at fault. The message
   also gives the clock of the BMC, because a wrong clock looks the same.
+
+### Components
+
+- **bmcd 2.62.1**, from 2.62.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.62.1/CHANGELOG.md)).
 
 ## [v2.73.0] — 2027-01-01
 
