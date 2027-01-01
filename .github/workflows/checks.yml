@@ -55,6 +55,7 @@ jobs:
           dash tests/mdev-tpi-msd-symlink.sh
           dash tests/kexec-reboot.sh
           dash tests/close-storage.sh
+          dash tests/bmcd-stop.sh
           dash tests/build-gate.sh
           dash tests/rtc-boot.sh
           dash tests/watchdog.sh
@@ -78,6 +79,7 @@ jobs:
           busybox ash tests/mdev-tpi-msd-symlink.sh
           busybox ash tests/kexec-reboot.sh
           busybox ash tests/close-storage.sh
+          busybox ash tests/bmcd-stop.sh
           busybox ash tests/build-gate.sh
           busybox ash tests/rtc-boot.sh
           busybox ash tests/watchdog.sh
@@ -501,6 +503,7 @@ jobs:
             tests/mdev-tpi-msd-symlink.sh \
             tests/kexec-reboot.sh \
             tests/close-storage.sh \
+            tests/bmcd-stop.sh \
             tests/rtc-boot.sh \
             tests/watchdog.sh \
             tests/factory-shell.sh \
@@ -538,6 +541,7 @@ jobs:
             tp2bmc/board/tp2bmc/overlay/usr/bin/mdev-tpi-msd-symlink \
             tp2bmc/board/tp2bmc/overlay/sbin/kexec-reboot \
             tp2bmc/board/tp2bmc/overlay/sbin/close-storage \
+            tp2bmc/package/bmcd/S94bmcd \
             tp2bmc/board/tp2bmc/overlay/etc/init.d/S95kexec-status
 
   # A firmware release ships the LATEST bmcd, BMC-UI and tpi. Standing rule,
