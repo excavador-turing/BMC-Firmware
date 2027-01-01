@@ -35,6 +35,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   internal oscillator for this button, and the kernel had switched that off. It now stays
   on. The clock keeps running from the 24 MHz crystal, so the clock fix of v2.67.1 is not
   affected. Tested on a v2.5.2 board; a v2.4 has the same setting and was not tested.
+- **The fan follows the temperature again when you give it back to automatic.** It kept
+  the step that was set by hand, too fast or too slow, until the BMC became much warmer or
+  cooler. Now it changes back within a few seconds. A speed that is set without holding it,
+  such as `tpi cooling set` without `--hold`, is taken back after a few seconds too, as its
+  help always said. Only v2.5 boards have a fan that the BMC controls.
 
 ### Components
 

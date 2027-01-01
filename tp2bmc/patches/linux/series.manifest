@@ -1,6 +1,6 @@
 # Production apply order of the out-of-tree kernel patches (Linux 6.18.71).
 # Buildroot does NOT read this file: BR2_LINUX_KERNEL_PATCH in
-# tp2bmc/configs/tp2bmc_defconfig lists the same ten directories in the same
+# tp2bmc/configs/tp2bmc_defconfig lists the same eleven directories in the same
 # order, and each directory's *.patch files are applied in name order.
 #
 # Series taken from excavador-turing/BMC-Firmware#79 (Daniel Steinhauf,
@@ -14,6 +14,7 @@ generic/mtd/0001-mtd-spinand-macronix-no-continuous-read-on-2-Gbit.patch
 generic/pwm/0001-dt-bindings-pwm-Add-binding-for-Allwinner-D1-T113-S3.patch
 generic/pwm/0002-pwm-Add-Allwinner-s-D1-T113-S3-R329-SoCs-PWM-support.patch
 generic/pwm/0003-riscv-dts-allwinner-d1-Add-pwm-node.patch
+generic/thermal/0001-thermal-sysfs-let-the-governor-replace-a-written-state.patch
 net-dsa/0001-net-dsa-tag_rtl8_4-update-format-description.patch
 net-dsa/0002-net-dsa-tag_rtl8_4-set-KEEP-flag.patch
 net-dsa/0003-net-dsa-realtek-rtl8365mb-use-ERR_PTR.patch
