@@ -13,6 +13,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **The API description now covers the parts that were missing.** It
+  (`openapi.json`) includes the login, the upload, the serial console, the flash of a
+  node and the firmware image, and says what each answer looks like. The console, the
+  flash, the transfer state and the firmware image have addresses of their own, for
+  example `GET /api/bmc/uart`. The old addresses stay. Found and written by
+  [@danste22](https://github.com/danste22)
+  ([#324](https://github.com/excavador-turing/BMC-Firmware/issues/324)). Thank you!
+
+### Changed
+
+- **The login and the start of a flash say what type of answer they send**: JSON for the
+  token and the transfer number, plain text for a refused login. The answers themselves
+  are the same. `tpi` and the web page work as before. Also by
+  [@danste22](https://github.com/danste22).
+
+### Fixed
+
+- **You can send the list of firmware sources back as you got it.**
+  `POST /api/bmc/firmware/sources` refused the JSON that `GET` gives. Also by
+  [@danste22](https://github.com/danste22).
+
+### Components
+
+- **bmcd 2.62.0**, from 2.61.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.62.0/CHANGELOG.md)).
+
 ## [v2.72.1] — 2027-01-01
 
 ### Added
