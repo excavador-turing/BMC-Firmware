@@ -13,6 +13,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The buttons work again**: KEY1 on the board, and the power and reset buttons of the
+  case. They did nothing since v2.67.1, and the BMC did not notice an SD card that was
+  put in or taken out. That version moved the clock of the chip to a better source, and
+  the old source, which was still needed to notice a button, was switched off. Found by
+  [@danste22](https://github.com/danste22). Thank you!
+
 ## [v2.73.0] — 2027-01-01
 
 ### Added
