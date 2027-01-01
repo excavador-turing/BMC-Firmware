@@ -13,6 +13,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A reboot waits until `bmcd` has saved and ended**, for at most five seconds. Before,
+  the shutdown went on at once, and a change made right before it could be lost when the
+  storage was slow. A `bmcd` that hangs does not hold up the reboot
+  ([#335](https://github.com/excavador-turing/BMC-Firmware/issues/335)).
+
 ## [v2.73.0] — 2027-01-01
 
 ### Added
