@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Components
+
+- **bmcd 2.62.0**, from 2.61.1 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.62.0/CHANGELOG.md)).
+
 ## [v2.72.1] — 2027-01-01
 
 ### Added
