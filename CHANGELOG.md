@@ -15,8 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **A program can now use the whole API from its description.** The description
-  (`openapi.json`) now includes the login, the upload, the serial console, the flash of a
+- **The API description now covers the parts that were missing.** It
+  (`openapi.json`) includes the login, the upload, the serial console, the flash of a
   node and the firmware image, and says what each answer looks like. The console, the
   flash, the transfer state and the firmware image have addresses of their own, for
   example `GET /api/bmc/uart`. The old addresses stay. Found and written by
