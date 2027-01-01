@@ -567,6 +567,21 @@
 	assigned-clocks = <&rtc CLK_RTC_32K>;
 	assigned-clock-parents = <&rtc CLK_OSC24M_32K>;
 };
+
+/*
+ * The pin controller samples its interrupt pins with a clock: the internal RC
+ * oscillator divided to 32 kHz, unless told otherwise. Nothing uses that
+ * oscillator since the SoC clock left it, so the kernel switches it off, and
+ * no pin interrupt arrives: KEY1, the front-panel buttons, the card detect.
+ *
+ * Sample with the 24 MHz crystal instead, which always runs. The driver takes
+ * the clock that comes closest to the period, in microseconds, one for each
+ * interrupt bank (B to G). A period of 30 or more would choose the 32 kHz
+ * clock again.
+ */
+&pio {
+	input-debounce = <5 5 5 5 5 5>;
+};
 #endif
 
 /*
