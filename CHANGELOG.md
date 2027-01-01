@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.72.1] — 2027-01-01
+
 ### Added
 
 - **GLOSSARY.md names the language of this fork.** Comments, issues and pull
