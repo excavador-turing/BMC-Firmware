@@ -40,6 +40,7 @@ printf 'VERSION="v2.35.0"\n' > "$osrelease"
 
 # curl, stubbed. $STUB_MODE picks what it does:
 #   fail    -- what a board with no resolver gets: exit 6, message on stderr
+#   expired -- what a server with an expired certificate gets: exit 60
 #   ok      -- a small but valid GitHub releases body
 #   file    -- whatever $STUB_FILE holds (the real-shaped fixtures below)
 cat > "$bin/curl" <<'STUB'
@@ -48,6 +49,11 @@ case "${STUB_MODE:-fail}" in
 	fail)
 		echo "curl: (6) Could not resolve host: api.github.com" >&2
 		exit 6
+		;;
+	expired)
+		echo "curl: (60) SSL certificate OpenSSL verify result: certificate has expired (10)" >&2
+		echo "More details here: https://curl.se/docs/sslcerts.html" >&2
+		exit 60
 		;;
 	ok)
 		printf '[{"tag_name":"v2.36.0","draft":false,"prerelease":false},'
@@ -92,6 +98,22 @@ status=$(run fail --list --url https://firmware.example/bmc)
 [ "$status" -ne 0 ] \
 	&& ok "exits non-zero ($status)" \
 	|| bad "exited 0 on a URL it could not reach"
+[ ! -s "$work/out" ] \
+	&& ok "prints nothing on stdout" \
+	|| bad "printed a listing anyway: $(cat "$work/out")"
+
+echo "2b. a server whose certificate has expired"
+# The firmware page shows the last line of stderr.
+status=$(run expired --list --url https://user:secret@firmware.example/bmc)
+[ "$status" -ne 0 ] \
+	&& ok "exits non-zero ($status)" \
+	|| bad "exited 0 on a certificate that was refused"
+tail -1 "$work/err" | grep -q "the certificate of firmware.example was refused: certificate has expired (the clock of this BMC says 20" \
+	&& ok "the last line names the server, the reason and the clock" \
+	|| bad "unclear about the reason: $(tail -1 "$work/err")"
+grep -q "cannot reach" "$work/err" \
+	&& bad "says that it cannot reach a server that answered" \
+	|| ok "does not say that it cannot reach the server"
 [ ! -s "$work/out" ] \
 	&& ok "prints nothing on stdout" \
 	|| bad "printed a listing anyway: $(cat "$work/out")"

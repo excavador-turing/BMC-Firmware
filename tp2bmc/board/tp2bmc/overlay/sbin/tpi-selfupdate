@@ -105,6 +105,34 @@ EOF
 log() { echo "tpi-selfupdate: $*" >&2; }
 die() { log "$*"; exit 1; }
 
+#
+# fetch WHAT URL
+#
+# Prints what URL holds. When that fails it stops, with WHAT as the reason, or
+# with the real one when the server was reached and its certificate refused:
+# "cannot reach" sends people to look at their network. The last line on stderr
+# is what the firmware page shows, so the reason comes after curl's own text.
+#
+fetch() {
+	errors=$(mktemp) || die "cannot make a temporary file"
+	rc=0
+	curl -sSfL --max-time 30 "$2" 2> "$errors" || rc=$?
+	refused=$(sed -n 's/^curl: (60) [^:]*: *//p' "$errors" | sed 's/ ([0-9]*)$//' | head -1)
+	cat "$errors" >&2
+	rm -f "$errors"
+	[ "$rc" -ne 0 ] || return 0
+	[ "$rc" -eq 60 ] || die "$1"
+
+	host=${2#*://}
+	host=${host%%/*}
+	host=${host##*@}
+	case "$refused" in
+		*expired*|*"not yet valid"*)
+			refused="$refused (the clock of this BMC says $(date -u '+%Y-%m-%d %H:%M') UTC)" ;;
+	esac
+	die "the certificate of $host was refused: ${refused:-it could not be verified}"
+}
+
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--channel) CHANNEL="${2:-}"; shift 2 ;;
@@ -205,8 +233,7 @@ resolve_tag() {
 		api="https://api.github.com/repos/$REPO/releases?per_page=30"
 	fi
 
-	body=$(curl -sSfL --max-time 30 "$api") \
-		|| die "cannot reach the GitHub API at $api"
+	body=$(fetch "cannot reach the GitHub API at $api" "$api") || exit 1
 
 	if [ "$CHANNEL" = "stable" ]; then
 		tag=$(printf '%s' "$body" \
@@ -407,8 +434,7 @@ relation_to() {
 # per-version directories v2.0.5/ .. v1.0.1/, each holding tp2-ota-<v>.tpu.
 #
 http_versions() {
-	body=$(curl -sSfL --max-time 30 "$SOURCE_URL/") \
-		|| die "cannot reach $SOURCE_URL"
+	body=$(fetch "cannot reach $SOURCE_URL" "$SOURCE_URL/") || exit 1
 
 	printf '%s' "$body" \
 		| tr '<' '\n' \
@@ -430,8 +456,7 @@ http_versions() {
 http_asset() {
 	tag=$1
 	dir="$SOURCE_URL/$tag"
-	body=$(curl -sSfL --max-time 30 "$dir/") \
-		|| die "cannot list $dir"
+	body=$(fetch "cannot list $dir" "$dir/") || exit 1
 
 	# Any .tpu in the directory. The filename convention differs between
 	# publishers -- upstream ships tp2-ota-<v>.tpu, this fork ships
@@ -496,8 +521,7 @@ http_asset() {
 #
 list_releases() {
 	api="https://api.github.com/repos/$REPO/releases?per_page=100"
-	body=$(curl -sSfL --max-time 30 "$api") \
-		|| die "cannot reach the GitHub API at $api"
+	body=$(fetch "cannot reach the GitHub API at $api" "$api") || exit 1
 
 	printf '%s\n' "$body" \
 		| awk '
@@ -664,8 +688,7 @@ image="tp2-bmc-firmware-ota-$target.tpu"
 # Up to v2.64.0 the per-file .sha256 assets record the path they were generated
 # from on the build machine, so `sha256sum -c` on one of them fails to open a
 # file rather than reporting a mismatch. SHA256SUMS lists bare basenames.
-sums=$(curl -sSfL --max-time 30 "$base/SHA256SUMS") \
-	|| die "cannot fetch SHA256SUMS for $target"
+sums=$(fetch "cannot fetch SHA256SUMS for $target" "$base/SHA256SUMS") || exit 1
 expected=$(printf '%s\n' "$sums" | awk -v f="$image" '$2 == f { print $1 }' | head -1)
 [ -n "$expected" ] || die "SHA256SUMS for $target does not list $image"
 

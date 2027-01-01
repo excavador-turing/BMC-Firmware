@@ -3,6 +3,7 @@
 DAEMON="bmcd"
 BIN="/usr/bin/$DAEMON"
 PIDFILE="/var/run/$DAEMON.pid"
+STOP_LIMIT=5
 
 start() {
     printf 'Starting %s...\n' "$DAEMON"
@@ -34,15 +35,21 @@ start() {
 stop() {
     printf 'Stopping %s: ' "$DAEMON"
 
-    start-stop-daemon --stop --quiet --pidfile "$PIDFILE"
+    # bmcd writes what has just changed when it is told to stop, and a shutdown
+    # makes the storage read-only soon after this script. So wait until it has
+    # ended: --retry looks again and again and returns as soon as it has. It
+    # never kills, and gives up after STOP_LIMIT seconds, so a bmcd that hangs
+    # does not hold up a reboot. bmcd itself gives its last write 3 seconds.
+    pid=$(cat "$PIDFILE" 2>/dev/null)
+    rm -f "$PIDFILE"
+    [ -n "$pid" ] && start-stop-daemon --stop --quiet --pid "$pid" --retry "TERM/$STOP_LIMIT"
 
     status=$?
-    if [ "$status" -eq 0 ]; then
-        rm -f "$PIDFILE"
-        echo "OK"
-    else
-        echo "FAIL"
-    fi
+    case "$status" in
+        0) echo "OK";;
+        2) echo "still running after $STOP_LIMIT s, going on without it";;
+        *) echo "FAIL";;
+    esac
 
     return "$status"
 }
