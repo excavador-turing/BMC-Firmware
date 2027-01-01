@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v2.73.0] — 2027-01-01
+
 ### Added
 
 - **The API description now covers the parts that were missing.** It
