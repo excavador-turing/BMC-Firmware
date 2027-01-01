@@ -29,6 +29,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `tpi-selfupdate`. It said "cannot reach", as if the network was at fault. The message
   also gives the clock of the BMC, because a wrong clock looks the same.
 
+### Components
+
+- **bmcd 2.62.1**, from 2.62.0 ([what changed](https://github.com/excavador-turing/bmcd/blob/v2.62.1/CHANGELOG.md)).
+
 ## [v2.73.0] — 2027-01-01
 
 ### Added
