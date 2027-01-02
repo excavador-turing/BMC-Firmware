@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Steinhauf <daniel@steinhauf.eu>
+Date: Fri, 1 Jan 2027 12:00:00 +0100
+Subject: [PATCH] thermal: sysfs: let the governor replace a written state
+
+The step_wise governor writes a state only when one of its own targets has
+changed since its last run; cdev->updated records that. A state written to
+cur_state leaves the flag set, so the governor takes the state for its own
+and does not correct it until the temperature crosses a trip point.
+
+A fan that was set by hand while the zone was disabled therefore keeps
+that step after the zone is enabled again, also when the step is too low.
+
+A step that was too high used to come down, because the targets followed
+the real state. That ended with "thermal: gov_step_wise: Fix stale
+mitigation vote with non-zero lower bounds". A step that was too low
+stayed before that change too.
+
+Clear the flag when a state is written. The governor then writes its own
+at its next run. A zone that is disabled has no such run, so a state
+written there stays.
+
+Seen on a Turing Pi 2 v2.5.2, Linux 6.18.71, at 42 degrees: steps 6 and 1
+both stayed for the 60 seconds watched, where the governor had chosen 4.
+
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Daniel Steinhauf <daniel@steinhauf.eu>
+---
+ drivers/thermal/thermal_sysfs.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/drivers/thermal/thermal_sysfs.c b/drivers/thermal/thermal_sysfs.c
+index d40af33..a4e3211 100644
+--- a/drivers/thermal/thermal_sysfs.c
++++ b/drivers/thermal/thermal_sysfs.c
+@@ -561,6 +561,9 @@ cur_state_store(struct device *dev, struct device_attribute *attr,
+ 	if (result)
+ 		return result;
+ 
++	/* The governor did not choose this state: let it write its own again. */
++	cdev->updated = false;
++
+ 	thermal_cooling_device_stats_update(cdev, state);
+ 
+ 	return count;

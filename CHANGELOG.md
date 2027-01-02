@@ -30,6 +30,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **An update source with an expired certificate says so**, on the Firmware page and in
   `tpi-selfupdate`. It said "cannot reach", as if the network was at fault. The message
   also gives the clock of the BMC, because a wrong clock looks the same.
+- **The BMC_RESET button works while the BMC runs.** Since v2.67.1 it did nothing once
+  Linux had started, so a BMC that hung could not be reset with it. The chip needs its
+  internal oscillator for this button, and the kernel had switched that off. It now stays
+  on. The clock keeps running from the 24 MHz crystal, so the clock fix of v2.67.1 is not
+  affected. Tested on a v2.5.2 board; a v2.4 has the same setting and was not tested.
+- **The fan follows the temperature again when you give it back to automatic.** It kept
+  the step that was set by hand, too fast or too slow, until the BMC became much warmer or
+  cooler. Now it changes back within a few seconds. A speed that is set without holding it,
+  such as `tpi cooling set` without `--hold`, is taken back after a few seconds too, as its
+  help always said. Only v2.5 boards have a fan that the BMC controls.
 
 ### Components
 
