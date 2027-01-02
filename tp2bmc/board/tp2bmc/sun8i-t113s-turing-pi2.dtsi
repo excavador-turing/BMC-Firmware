@@ -571,8 +571,9 @@
 /*
  * The pin controller samples its interrupt pins with a clock: the internal RC
  * oscillator divided to 32 kHz, unless told otherwise. Nothing uses that
- * oscillator since the SoC clock left it, so the kernel switches it off, and
- * no pin interrupt arrives: KEY1, the front-panel buttons, the card detect.
+ * oscillator since the SoC clock left it, so the kernel switched it off, and
+ * no pin interrupt arrived: KEY1, the front-panel buttons, the card detect.
+ * Only the patch in generic/clk keeps it on now, for the RESET pin.
  *
  * Sample with the 24 MHz crystal instead, which always runs. The driver takes
  * the clock that comes closest to the period, in microseconds, one for each

@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Daniel Steinhauf <daniel@steinhauf.eu>
+Date: Fri, 1 Jan 2027 12:00:00 +0100
+Subject: [PATCH] clk: sunxi-ng: sun6i-rtc: keep the internal oscillator on
+
+The RESET pin of the T113-S3 has no effect while the internal 16 MHz
+oscillator (iosc) is gated. No driver claims iosc for that. It stayed on
+only because rtc-32k is critical and runs from it by default.
+
+On a board that takes rtc-32k from the 24 MHz crystal nothing holds iosc
+any more, and clk_disable_unused() gates it at the end of the boot.
+
+Measured on a Turing Pi 2 v2.5.2, Linux 6.18.71, in one boot: holding
+RESET does nothing with iosc gated, and resets the chip with iosc on.
+This is only measured, the datasheet does not say it.
+
+The crypto driver enables iosc for its random generator and gates it again
+when it goes idle, so enabling it once at boot is not enough. Mark it
+critical. The source of rtc-32k does not change.
+
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Daniel Steinhauf <daniel@steinhauf.eu>
+---
+ drivers/clk/sunxi-ng/ccu-sun6i-rtc.c | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun6i-rtc.c b/drivers/clk/sunxi-ng/ccu-sun6i-rtc.c
+index f6bfeba..029ecba 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun6i-rtc.c
++++ b/drivers/clk/sunxi-ng/ccu-sun6i-rtc.c
+@@ -108,10 +108,15 @@ static const struct clk_ops ccu_iosc_ops = {
+ 	.recalc_accuracy	= ccu_iosc_recalc_accuracy,
+ };
+ 
++/*
++ * Critical, although no driver asks for it: the T113-S3 does not act on its
++ * RESET pin without this clock.
++ */
+ static struct ccu_common iosc_clk = {
+ 	.reg		= DCXO_CTRL_REG,
+ 	.hw.init	= CLK_HW_INIT_NO_PARENT("iosc", &ccu_iosc_ops,
+-						CLK_GET_RATE_NOCACHE),
++						CLK_GET_RATE_NOCACHE |
++						CLK_IS_CRITICAL),
+ };
+ 
+ static int ccu_iosc_32k_prepare(struct clk_hw *hw)
